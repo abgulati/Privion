@@ -16,43 +16,42 @@ import re
 import os
 
 
-
-def sanitize_names(name:str) -> str:
+def sanitize_names(name: str) -> str:
     name_str = str(name).lower()
     sanitized = re.sub(r'[^a-zA-Z0-9]', '_', name_str)
-    '''
+    """
     Matches all non-alphanumeric characters disallowed by 
     the OpenCypher spec and replaces them with an underscore.
-    '''
+    """
     if sanitized[0].isdigit():
         sanitized = 'n_' + sanitized
-        '''
+        """
         OpenCypher spec disallows digits at the beginning of a node name, 
         even if they're strings eg "2025"!
-        '''
+        """
     return sanitized
 
 
 def get_path_to_knowledge_domain() -> pathlib.Path:
-    '''Returns the Pathlib.Path to the knowledge domain.'''
-    
+    """Returns the Pathlib.Path to the knowledge domain."""
+
     try:
-        read_return = config_manager.read_config([
-            'selected_knowledge_domain',
-            'knowledge_domain_base_directory'
-        ])
-        path = (
-            pathlib.Path(read_return['knowledge_domain_base_directory']).resolve() 
-            / str(read_return['selected_knowledge_domain'])
+        read_return = config_manager.read_config(
+            ['selected_knowledge_domain', 'knowledge_domain_base_directory']
         )
-        path.mkdir(parents=True, exist_ok=True)        
+        path = pathlib.Path(
+            read_return['knowledge_domain_base_directory']
+        ).resolve() / str(read_return['selected_knowledge_domain'])
+        path.mkdir(parents=True, exist_ok=True)
         return path
     except Exception as e:
-        raise RuntimeError(f"Could not resolve knowledge domain path: {e}") from e
+        raise RuntimeError(
+            f'Could not resolve knowledge domain path: {e}'
+        ) from e
 
 
 def determine_whoosh_index_folder() -> pathlib.Path:
-    '''Returns the Pathlib.Path to the Whoosh Index folder.'''
+    """Returns the Pathlib.Path to the Whoosh Index folder."""
 
     try:
         path_to_knowledge_domain = get_path_to_knowledge_domain()
@@ -61,18 +60,18 @@ def determine_whoosh_index_folder() -> pathlib.Path:
 
         whoosh_index_folder = (
             path_to_knowledge_domain
-            / "vector_db_and_whoosh_index"
+            / 'vector_db_and_whoosh_index'
             / selected_embedding_model
-            / "whoosh_index"
+            / 'whoosh_index'
         )
         return whoosh_index_folder
     except Exception as e:
-        raise RuntimeError(f"Error determining whoosh index folder: {e}") from e
+        raise RuntimeError(f'Error determining whoosh index folder: {e}') from e
 
 
-def create_whoosh_index_in_folder(whoosh_index_folder:pathlib.Path):
+def create_whoosh_index_in_folder(whoosh_index_folder: pathlib.Path):
 
-    print(f"Creating Whoosh Index in folder: {whoosh_index_folder}")
+    print(f'Creating Whoosh Index in folder: {whoosh_index_folder}')
 
     try:
         # Define the Index schema: what fields it contains
@@ -81,23 +80,23 @@ def create_whoosh_index_in_folder(whoosh_index_folder:pathlib.Path):
             source_link=ID(stored=True),
             source=ID(stored=True),
             page_number=ID(stored=True),
-            entities_and_relationships=ID(stored=True)
+            entities_and_relationships=ID(stored=True),
         )
 
         # Create a directory for persistent storage of the index to disk
         whoosh_index_folder.mkdir(parents=True, exist_ok=True)
-        
+
         # Create the index based on the schema definted above
         ix = create_in(str(whoosh_index_folder), schema)
         return ix
 
     except Exception as e:
-        raise RuntimeError(f"Error creating Whoosh Index: {e}") from e
+        raise RuntimeError(f'Error creating Whoosh Index: {e}') from e
 
 
-def get_whoosh_index_object_for_folder(whoosh_index_folder:pathlib.Path):
+def get_whoosh_index_object_for_folder(whoosh_index_folder: pathlib.Path):
 
-    print(f"Getting Whoosh Index Object for folder: {whoosh_index_folder}")
+    print(f'Getting Whoosh Index Object for folder: {whoosh_index_folder}')
     try:
         if not whoosh_index_folder.exists():
             ix = create_whoosh_index_in_folder(whoosh_index_folder)
@@ -105,14 +104,13 @@ def get_whoosh_index_object_for_folder(whoosh_index_folder:pathlib.Path):
             ix = open_dir(str(whoosh_index_folder))
         return ix
     except Exception as e:
-        raise RuntimeError(f"Error getting Whoosh Index Object: {e}") from e
+        raise RuntimeError(f'Error getting Whoosh Index Object: {e}') from e
 
 
 def create_vector_db_directory(
-    path_to_knowledge_domain:pathlib.Path, 
-    embedding_function:str
+    path_to_knowledge_domain: pathlib.Path, embedding_function: str
 ) -> pathlib.Path:
-    '''
+    """
     Create the vector_db directory.
 
     Args:
@@ -124,181 +122,190 @@ def create_vector_db_directory(
 
     Raises:
         - Exception: If the vector_db directory cannot be created
-    '''
+    """
 
     try:
         vector_db_path = (
             path_to_knowledge_domain
-            / "vector_db_and_whoosh_index"
+            / 'vector_db_and_whoosh_index'
             / embedding_function
         )
         vector_db_path.mkdir(parents=True, exist_ok=True)
         return vector_db_path
     except Exception as e:
-        raise RuntimeError(f"Error creating vector_db directory: {e}") from e
+        raise RuntimeError(f'Error creating vector_db directory: {e}') from e
 
 
 def bring_graph_db_online():
-    '''Launches the FalkorDB Docker container.'''
-    
-    print(f"\nLaunching FalkorDB Docker container...\n")
+    """Launches the FalkorDB Docker container."""
+
+    print(f'\nLaunching FalkorDB Docker container...\n')
     try:
-        config = config_manager.read_config([
-            'launch_graph_db_with_ui',
-            'assign_host_port_to_graph_db_server', 
-            'assign_host_port_to_graph_db_ui',
-            'graph_db_data_directory'
-        ])
-        
+        config = config_manager.read_config(
+            [
+                'launch_graph_db_with_ui',
+                'assign_host_port_to_graph_db_server',
+                'assign_host_port_to_graph_db_ui',
+                'graph_db_data_directory',
+            ]
+        )
+
         # Check if Docker Engine is online
         subprocess.run(
-            ['docker', 'info'],
-            capture_output=True,
-            check=True
+            ['docker', 'info'], capture_output=True, check=True
         )  # check=True raises if the command returns a non-zero exit code
-    
-        print("\nDocker Engine online, proceeding with FalkorDB container launch...\n")
+
+        print(
+            '\nDocker Engine online, proceeding with FalkorDB container launch...\n'
+        )
 
         if utils_module.check_if_container_is_running('falkor-db'):
-            print("\nFalkorDB container is already running, skipping...\n")
+            print('\nFalkorDB container is already running, skipping...\n')
             return True
 
         command = [
-            'docker', 'run',
-            '-p', f"{config['assign_host_port_to_graph_db_server']}:6379",
+            'docker',
+            'run',
+            '-p',
+            f'{config["assign_host_port_to_graph_db_server"]}:6379',
             *(
-                ['-p', f"{config['assign_host_port_to_graph_db_ui']}:3000"]
-                if config['launch_graph_db_with_ui'] else []
+                ['-p', f'{config["assign_host_port_to_graph_db_ui"]}:3000']
+                if config['launch_graph_db_with_ui']
+                else []
             ),
-            '--name', 'falkor-db',
-            '-it', '--rm',
-            '-v', f"{config['graph_db_data_directory']}:/var/lib/falkordb/data",
-            'falkordb/falkordb:edge'
-        ]   # Using conditional list-unpacking with * to handle optional args!
+            '--name',
+            'falkor-db',
+            '-it',
+            '--rm',
+            '-v',
+            f'{config["graph_db_data_directory"]}:/var/lib/falkordb/data',
+            'falkordb/falkordb:edge',
+        ]  # Using conditional list-unpacking with * to handle optional args!
 
         if platform.system() == 'Windows':
             subprocess.Popen(
-                command, 
-                creationflags=subprocess.CREATE_NEW_CONSOLE
+                command, creationflags=subprocess.CREATE_NEW_CONSOLE
             )
         else:
-            subprocess.Popen(
-                command, 
-                shell=True
-            )
-   
+            subprocess.Popen(command, shell=True)
+
         # Check if the container is running
         container_name = 'falkor-db'
         timeout = 2
         attempts = 50
         for _ in range(attempts):
             if utils_module.check_if_container_is_running(container_name):
-                print(f"\nFalkorDB container launched successfully!\n")
+                print(f'\nFalkorDB container launched successfully!\n')
                 return True
             else:
                 print(
-                    "\n\nFalkorDB container not yet running, "
-                    f"waiting {timeout} seconds before retrying...\n\n"
+                    '\n\nFalkorDB container not yet running, '
+                    f'waiting {timeout} seconds before retrying...\n\n'
                 )
                 time.sleep(timeout)
-        
-        raise RuntimeError(f"FalkorDB container failed to launch after {attempts} attempts.")
+
+        raise RuntimeError(
+            f'FalkorDB container failed to launch after {attempts} attempts.'
+        )
 
     except Exception as e:
-        raise RuntimeError(f"Error launching FalkorDB container: {e}") from e
-    
+        raise RuntimeError(f'Error launching FalkorDB container: {e}') from e
+
 
 def get_graph_db_client():
-    print("\nObtaining Graph DB Client\n")
+    print('\nObtaining Graph DB Client\n')
 
     try:
-        config = config_manager.read_config([
-            'graph_db_server_host',
-            'assign_host_port_to_graph_db_server'
-        ])
+        config = config_manager.read_config(
+            ['graph_db_server_host', 'assign_host_port_to_graph_db_server']
+        )
 
         client = FalkorDB(
             host=config['graph_db_server_host'],
-            port=config['assign_host_port_to_graph_db_server']
+            port=config['assign_host_port_to_graph_db_server'],
         )
-        print(f"\nGraphDB Client obtained successfully!\n")
+        print(f'\nGraphDB Client obtained successfully!\n')
         return client
     except Exception as e:
-        raise RuntimeError(f"Error getting GraphDB Client: {e}") from e
+        raise RuntimeError(f'Error getting GraphDB Client: {e}') from e
 
 
-def bring_perplexica_online():    # launch Perplexica Docker container
-    print(f"\nLaunching Perplexica Docker container...\n")
+def bring_perplexica_online():  # launch Perplexica Docker container
+    print(f'\nLaunching Perplexica Docker container...\n')
 
     try:
-        config = config_manager.read_config([
-            'assign_host_port_to_perplexica_server',
-            'perplexica_version'
-        ])
-        container_name = f"perplexica-{config['perplexica_version']}"
-        
+        config = config_manager.read_config(
+            ['assign_host_port_to_perplexica_server', 'perplexica_version']
+        )
+        container_name = f'perplexica-{config["perplexica_version"]}'
+
         # Check if Docker Engine is online
         subprocess.run(
-            ['docker', 'info'],
-            capture_output=True,
-            check=True
+            ['docker', 'info'], capture_output=True, check=True
         )  # check=True raises if the command returns a non-zero exit code
 
         # Check if container is running
         if utils_module.check_if_container_is_running(container_name):
-            print("\nPerplexica container is already running, skipping...\n")
+            print('\nPerplexica container is already running, skipping...\n')
             return True
 
         # Check if container exists, but is stopped
         if utils_module.check_if_container_exists(container_name):
-            print("\nPerplexica container exists but is stopped, restarting...\n")
+            print(
+                '\nPerplexica container exists but is stopped, restarting...\n'
+            )
             try:
                 return utils_module.start_container(container_name)
             except Exception as e:
-                raise Exception(f"Could not start Perplexica Docker container: {e}")
+                raise Exception(
+                    f'Could not start Perplexica Docker container: {e}'
+                )
 
         # Container doesn't exist, create it
-        print("\nDocker Engine online, proceeding with Perplexica container launch...\n")
+        print(
+            '\nDocker Engine online, proceeding with Perplexica container launch...\n'
+        )
 
         command = [
-            'docker', 'run', '-d',
-            '-p', f"{config['assign_host_port_to_perplexica_server']}:3000",
-            '-v', 'perplexica-data:/home/perplexica/data',
-            '--name', container_name,
-            f"itzcrazykns1337/perplexica:{config['perplexica_version']}"
+            'docker',
+            'run',
+            '-d',
+            '-p',
+            f'{config["assign_host_port_to_perplexica_server"]}:3000',
+            '-v',
+            'perplexica-data:/home/perplexica/data',
+            '--name',
+            container_name,
+            f'itzcrazykns1337/perplexica:{config["perplexica_version"]}',
         ]
 
         if platform.system() == 'Windows':
             subprocess.Popen(
-                command,
-                creationflags=subprocess.CREATE_NEW_CONSOLE
+                command, creationflags=subprocess.CREATE_NEW_CONSOLE
             )
         else:
-            subprocess.Popen(
-                command,
-                shell=True
-            )
-        
-        print(f"\nPerplexica container launched successfully!\n")
+            subprocess.Popen(command, shell=True)
+
+        print(f'\nPerplexica container launched successfully!\n')
         return True
-        
+
     except Exception as e:
-        raise RuntimeError(f"Error launching Perplexica container: {e}") from e
+        raise RuntimeError(f'Error launching Perplexica container: {e}') from e
 
 
 def get_perplexica_providers():
-    print("\nGetting Perplexica Providers\n")
+    print('\nGetting Perplexica Providers\n')
     try:
-        config = config_manager.read_config([
-            'assign_host_port_to_perplexica_server'
-        ])
+        config = config_manager.read_config(
+            ['assign_host_port_to_perplexica_server']
+        )
         port = config['assign_host_port_to_perplexica_server']
 
-        url = f"http://localhost:{port}/api/providers"
+        url = f'http://localhost:{port}/api/providers'
         payload = {}
         headers = {}
 
-        response = requests.request("GET",url,headers=headers,data=payload)
+        response = requests.request('GET', url, headers=headers, data=payload)
         response.raise_for_status()
         full_response = response.json()
 
@@ -312,55 +319,58 @@ def get_perplexica_providers():
         return provider_ids
 
     except Exception as e:
-        raise RuntimeError(f"Error getting Perplexica Providers: {e}") from e
+        raise RuntimeError(f'Error getting Perplexica Providers: {e}') from e
 
 
-def perplexica_search(query:str, history:list) -> str:
-    print("\nPerforming Perplexica Search\n")
+def perplexica_search(query: str, history: list) -> str:
+    print('\nPerforming Perplexica Search\n')
 
     try:
-        config = config_manager.read_config([
-            'assign_host_port_to_perplexica_server', 
-            'perplexica_embedding_model', 'perplexica_optimization_mode', 
-            'perplexica_sources', 'perplexica_include_history', 
-            'perplexica_system_instructions'
-        ])
+        config = config_manager.read_config(
+            [
+                'assign_host_port_to_perplexica_server',
+                'perplexica_embedding_model',
+                'perplexica_optimization_mode',
+                'perplexica_sources',
+                'perplexica_include_history',
+                'perplexica_system_instructions',
+            ]
+        )
         port = config['assign_host_port_to_perplexica_server']
 
         provider_ids = get_perplexica_providers()
-        
+
         url = f'http://localhost:{port}/api/search'
 
-        payload = json.dumps({
-            "chatModel": {
-                "providerId": provider_ids['chatModel'],
-                "key": "exl3"
-            },
-            "embeddingModel": {
-                "providerId": provider_ids['embeddingModel'],
-                "key": "Xenova/all-MiniLM-L6-v2"
-            },
-            "optimizationMode": config['perplexica_optimization_mode'],
-            "sources": config['perplexica_sources'],
-            "query": query,
-            "history": (
-                history 
-                if config['perplexica_include_history'] and history 
-                else []
-            ),
-       
-            "systemInstructions": config['perplexica_system_instructions'],
-            "stream": False
-        })
-        headers = {
-        'Content-Type': 'application/json'
-        }
+        payload = json.dumps(
+            {
+                'chatModel': {
+                    'providerId': provider_ids['chatModel'],
+                    'key': 'exl3',
+                },
+                'embeddingModel': {
+                    'providerId': provider_ids['embeddingModel'],
+                    'key': 'Xenova/all-MiniLM-L6-v2',
+                },
+                'optimizationMode': config['perplexica_optimization_mode'],
+                'sources': config['perplexica_sources'],
+                'query': query,
+                'history': (
+                    history
+                    if config['perplexica_include_history'] and history
+                    else []
+                ),
+                'systemInstructions': config['perplexica_system_instructions'],
+                'stream': False,
+            }
+        )
+        headers = {'Content-Type': 'application/json'}
 
-        response = requests.request("POST",url,headers=headers,data=payload)
+        response = requests.request('POST', url, headers=headers, data=payload)
         print(response.text)
 
     except Exception as e:
-        raise RuntimeError(f"Error performing Perplexica Search: {e}") from e
+        raise RuntimeError(f'Error performing Perplexica Search: {e}') from e
 
 
 def setup_searxng_settings_yaml():
@@ -375,7 +385,6 @@ def setup_searxng_settings_yaml():
 
         if not os.path.exists(file_path):
             with open(file_path, 'w') as f:
-
                 settings_yaml = textwrap.dedent(f"""
                     use_default_settings: true
 
@@ -399,21 +408,23 @@ def setup_searxng_settings_yaml():
                 """)
 
                 f.write(settings_yaml)
-            print(f"\nSearXNG `settings.yml` created successfully at {file_path}!\n")
+            print(
+                f'\nSearXNG `settings.yml` created successfully at {file_path}!\n'
+            )
 
         return True
-    
+
     except Exception as e:
-        raise RuntimeError(f"Error setting up SearXNG `settings.yml`: {e}") from e
+        raise RuntimeError(
+            f'Error setting up SearXNG `settings.yml`: {e}'
+        ) from e
 
 
 def bring_searxng_online():
     try:
-
-        config = config_manager.read_config([
-            'assign_host_port_to_searxng_server',
-            'searxng_dir'
-        ])
+        config = config_manager.read_config(
+            ['assign_host_port_to_searxng_server', 'searxng_dir']
+        )
         container_name = 'searxng'
 
         # Ensure absolute path for volume mount
@@ -424,49 +435,50 @@ def bring_searxng_online():
 
         # Check if Docker Engine is running
         subprocess.run(
-            ['docker', 'info'],
-            capture_output=True,
-            check=True
+            ['docker', 'info'], capture_output=True, check=True
         )  # check=True raises if the command returns a non-zero exit code
 
         # Check if container is running
         if utils_module.check_if_container_is_running(container_name):
-            print("\nSearXNG container is already running, skipping...\n")
+            print('\nSearXNG container is already running, skipping...\n')
             return True
 
         # Check if container exists, but is stopped
         if utils_module.check_if_container_exists(container_name):
-            print("\nSearXNG container exists but is stopped, restarting...\n")
+            print('\nSearXNG container exists but is stopped, restarting...\n')
             return utils_module.start_container(container_name)
 
         # Container doesn't exist, create it
-        print("\nDocker Engine online, proceeding with SearXNG container launch...\n")
+        print(
+            '\nDocker Engine online, proceeding with SearXNG container launch...\n'
+        )
 
         command = [
-            'docker', 'run', '-d',
-            '--name', container_name,
-            '-p', f"{host_port}:8080",
-            '-v', f"{abs_searxng_dir}:/etc/searxng",
-            'searxng/searxng:latest'
+            'docker',
+            'run',
+            '-d',
+            '--name',
+            container_name,
+            '-p',
+            f'{host_port}:8080',
+            '-v',
+            f'{abs_searxng_dir}:/etc/searxng',
+            'searxng/searxng:latest',
         ]
 
         if platform.system() == 'Windows':
             subprocess.Popen(
-                command,
-                creationflags=subprocess.CREATE_NEW_CONSOLE
+                command, creationflags=subprocess.CREATE_NEW_CONSOLE
             )
         else:
-            '''
+            """
             shell=True is dangerous/buggy with list arguments on Linux. 
             Use shell=False (default) when passing a list.
-            '''
-            subprocess.Popen(
-                command,
-                shell=False
-            )
-        
-        print(f"\nSearXNG container launched successfully!\n")
+            """
+            subprocess.Popen(command, shell=False)
+
+        print(f'\nSearXNG container launched successfully!\n')
         return True
 
     except Exception as e:
-        raise RuntimeError(f"Error launching SearXNG container: {e}") from e
+        raise RuntimeError(f'Error launching SearXNG container: {e}') from e
