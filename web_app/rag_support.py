@@ -1,19 +1,18 @@
-import privion_config_concierge as config_manager
-import utils as utils_module
-
-from whoosh.index import create_in, open_dir
-from whoosh.fields import Schema, TEXT, ID
-from falkordb import FalkorDB
-
-import subprocess
-import platform
-import requests
-import textwrap
-import pathlib
 import json
-import time
-import re
 import os
+import pathlib
+import platform
+import re
+import subprocess
+import textwrap
+import time
+
+import privion_config_concierge as config_manager
+import requests
+import utils as utils_module
+from falkordb import FalkorDB
+from whoosh.fields import ID, TEXT, Schema
+from whoosh.index import create_in, open_dir
 
 
 def sanitize_names(name: str) -> str:
@@ -156,7 +155,7 @@ def bring_graph_db_online():
         )  # check=True raises if the command returns a non-zero exit code
 
         print(
-            '\nDocker Engine online, proceeding with FalkorDB container launch...\n'
+            '\nDocker Engine online, launching with FalkorDB container...\n'
         )
 
         if utils_module.check_if_container_is_running('falkor-db'):
@@ -263,7 +262,7 @@ def bring_perplexica_online():  # launch Perplexica Docker container
 
         # Container doesn't exist, create it
         print(
-            '\nDocker Engine online, proceeding with Perplexica container launch...\n'
+            '\nDocker Engine online, launching Perplexica container...\n'
         )
 
         command = [
@@ -400,7 +399,7 @@ def setup_searxng_settings_yaml():
                     search:
                         formats:
                             - html
-                            - json  # <--- This is the critical line to enable the API
+                            - json  # <--- Critical for enabling the API
                     
                     # Optional: Disable throttling if you are the only user
                     # protection_max_requests: 100 
@@ -409,7 +408,7 @@ def setup_searxng_settings_yaml():
 
                 f.write(settings_yaml)
             print(
-                f'\nSearXNG `settings.yml` created successfully at {file_path}!\n'
+                f'\nSearXNG `settings.yml` created successfully: {file_path}\n'
             )
 
         return True
@@ -450,7 +449,7 @@ def bring_searxng_online():
 
         # Container doesn't exist, create it
         print(
-            '\nDocker Engine online, proceeding with SearXNG container launch...\n'
+            '\nDocker Engine online, launching SearXNG container...\n'
         )
 
         command = [
