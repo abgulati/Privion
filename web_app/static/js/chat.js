@@ -1733,6 +1733,7 @@ async function requestFormattedPrompt(  // LEGACY MODE FUNCTION - ONLY USED FOR 
             'llm_response': totalContent,
             'formatted_user_prompt': final_formatted_user_prompt,
             'regeneration_request': regeneration_request,
+            'llm_model': getLlmModel(),
             'regenerate_with_citations_force_enabled': regenerate_with_citations_force_enabled
         };
 
@@ -1912,6 +1913,7 @@ async function executePrompt(
             'llm_response': totalContent,
             'formatted_user_prompt': chatState.getForAPI(),
             'regeneration_request': regeneration_request,
+            'llm_model': getLlmModel(),
             'regenerate_with_citations_force_enabled': regenerate_with_citations_force_enabled
         };
 
