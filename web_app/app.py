@@ -3540,25 +3540,18 @@ def store_to_chat_history_db(
         model_response_for_history_db: str,
         messages_object: str,
         local_llm_server: str,
-        local_llm_chat_template_format: str
+        local_llm_chat_template_format: str,
+        llm_model: str
     ) -> tuple[str, str]:
 
     print(f"\n\nStoring chat history for chat with chat_id: {chat_id} and sequence_id: {sequence_id}")
 
     try:
-        read_return = read_config(['sqlite_history_db', 'local_llm_server', 'model_choice'])
+        read_return = read_config(['sqlite_history_db', 'local_llm_server'])
         sqlite_history_db = read_return['sqlite_history_db']
         local_llm_server = read_return['local_llm_server']
-        model_choice = read_return['model_choice']
     except Exception as e:
         handle_local_error("Missing keys in config.json for method store-local_llm_chat_history_to_db. Error: ", e)
-
-    if local_llm_server == "hf-waitress":
-        try:
-            model_choice = read_hf_config(['model_id'])['model_id']
-        except Exception as e:
-            handle_error_no_return("Could not read model_id from hf_config.json, setting to 'unknown'. Encountered error: ", e)
-            model_choice = 'unknown'
 
     # Connect to or create the DB
     try:
@@ -3610,7 +3603,7 @@ def store_to_chat_history_db(
                 str(user_query), 
                 str(user_query_html),
                 str(model_response_for_history_db),
-                str(model_choice),
+                str(llm_model),
                 str(messages_object),
                 str(local_llm_server),
                 str(local_llm_chat_template_format),
@@ -7712,7 +7705,8 @@ def get_request_parameters_for_get_references(request: Request) -> tuple[str, st
         chat_id = request.json['chat_id']
         sequence_id = request.json['sequence_id']
         regeneration_request = request.json['regeneration_request']
-        return stream_session_id, user_query, user_query_html, llm_response, messages_object, chat_id, sequence_id, regeneration_request
+        llm_model = request.json['llm_model']
+        return stream_session_id, user_query, user_query_html, llm_response, messages_object, chat_id, sequence_id, regeneration_request, llm_model
     except Exception as e:
         handle_local_error("Could not read request content in method get-request_parameters_for_get_references(): ", e)
 
@@ -7737,7 +7731,7 @@ def get_references():
         return handle_api_error("Missing values in config.json when attempting to get-references. Error: ", e)
 
     try:
-        stream_session_id, user_query, user_query_html, llm_response, messages_object, chat_id, sequence_id, regeneration_request = get_request_parameters_for_get_references(request)
+        stream_session_id, user_query, user_query_html, llm_response, messages_object, chat_id, sequence_id, regeneration_request, llm_model = get_request_parameters_for_get_references(request)
     except Exception as e:
         return handle_api_error("Could not read request content in method get-references: ", e)
     
@@ -7769,7 +7763,7 @@ def get_references():
         print("\n\nRAG Citations unnecessary, storing chat history and returning\n\n")
         try:
             if not regeneration_request:
-                stored_datetime, chat_id = store_to_chat_history_db(chat_id, sequence_id, stream_session_id, user_query, user_query_html, llm_response, messages_object, local_llm_server, local_llm_chat_template_format)
+                stored_datetime, chat_id = store_to_chat_history_db(chat_id, sequence_id, stream_session_id, user_query, user_query_html, llm_response, messages_object, local_llm_server, local_llm_chat_template_format, llm_model)
             else:
                 stored_datetime, chat_id = update_record_in_history_db(chat_id, stream_session_id, user_query, user_query_html, llm_response)
         except Exception as e:
@@ -7796,7 +7790,7 @@ def get_references():
 
     try:
         if not regeneration_request:
-            stored_datetime, chat_id = store_to_chat_history_db(chat_id, sequence_id, stream_session_id, user_query, user_query_html, model_response_for_history_db, messages_object, local_llm_server, local_llm_chat_template_format)
+            stored_datetime, chat_id = store_to_chat_history_db(chat_id, sequence_id, stream_session_id, user_query, user_query_html, model_response_for_history_db, messages_object, local_llm_server, local_llm_chat_template_format, llm_model)
         else:
             stored_datetime, chat_id = update_record_in_history_db(chat_id, stream_session_id, user_query, user_query_html, model_response_for_history_db)
     except Exception as e:
