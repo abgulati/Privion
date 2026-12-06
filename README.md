@@ -743,7 +743,7 @@ Privion is a versatile AI application focused on privacy and offline inferencing
 
     - Build with CUDA (see notes below BEFORE running):   
         ```
-        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="52;61;70;75;80;86"
+        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="52;61;70;75;80;86" -DCMAKE_BUILD_TYPE=Release
         cmake --build build  --config Release -j 8
         ```
     
@@ -752,12 +752,12 @@ Privion is a versatile AI application focused on privacy and offline inferencing
     - **Check [Nvidia's CUDA GPU Compatibility Chart here](https://developer.nvidia.com/cuda-gpus). Example:**
         ```
         # If building on a system with a 3090 and a 5090, which have CUDA compatibility 8.6 and 12.0 respectively, set archs as follows:
-        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="86;120"
+        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="86;120"  -DCMAKE_BUILD_TYPE=Release
         ```
     
     - **NOTE: In case Flash Attention is setup on your system and llama.cpp will be run with `-fa=on/auto`, ensure the following lauch arg is included too:**
         ```
-        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="86;120" -DGGML_CUDA_FA_ALL_QUANTS=ON
+        cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="86;120" -DGGML_CUDA_FA_QUANTS=all -DCMAKE_BUILD_TYPE=Release
         ```
 
         - What it does in practice:
@@ -770,7 +770,7 @@ Privion is a versatile AI application focused on privacy and offline inferencing
 
     - Build without CUDA:   
         ```
-        cmake -B build
+        cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build  --config Release -j 8
         ```
 
