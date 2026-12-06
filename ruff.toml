@@ -1,0 +1,19 @@
+line-length = 80
+
+exclude = [
+    "installer/exllamav2", "installer/exllamav3",
+    "installer/flash-attention", "installer/ffmpeg-shared",
+    "web_app/exllamav2", "web_app/exllamav3",
+    "web_app/graph-model-servers", "web_app/voice-model-servers",
+]
+
+[lint]
+select = [
+    "E501",   # line too long
+    "F401",   # unused imports
+    "F841",   # unused variables
+    "I001",   # import ordering
+]
+
+[format]
+quote-style = "single"   # matches dominant Python style
