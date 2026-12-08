@@ -1,52 +1,60 @@
 import json
-import time
-import struct
 import socket
-
+import struct
+import time
+from contextlib import closing  # used to close the socket automatically
 from pathlib import Path
 from typing import Optional
-from contextlib import closing  # used to close the socket automatically
+
 from aiowebostv.webos_client import WebOsClient
 
 ###############---------Security Stuff---------########################
-KEYS_FILE = Path("ha_device_modules/butler_webos_keys.json")
+KEYS_FILE = Path('ha_device_modules/butler_webos_keys.json')
+
 
 def _load_client_key(host: str) -> str | None:
     if not KEYS_FILE.exists():
         return None
     try:
-        data = json.loads(KEYS_FILE.read_text(encoding="utf-8"))
+        data = json.loads(KEYS_FILE.read_text(encoding='utf-8'))
         return data.get(host)
     except Exception:
         return None
+
 
 def _save_client_key(host: str, client_key: str) -> None:
     data = {}
     if KEYS_FILE.exists():
         try:
-            data = json.loads(KEYS_FILE.read_text(encoding="utf-8"))
+            data = json.loads(KEYS_FILE.read_text(encoding='utf-8'))
         except Exception:
             data = {}
     data[host] = client_key
-    KEYS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    KEYS_FILE.write_text(json.dumps(data, indent=2), encoding='utf-8')
 
 
-#####################---------Network Discovery---------###########################
-SSDPMCAST_ADDR = ('239.255.255.250', 1900)  # Default SSDP multicast address and port
+####################--------Network Discovery--------##########################
+SSDPMCAST_ADDR = (
+    '239.255.255.250',
+    1900,
+)  # Default SSDP multicast address and port
+
 
 def get_default_local_ip() -> str:
     """
-    Creates a socket and connects to Google's public DNS server (8.8.8.8) on port 80 to get the default local IP address.
+    Creates a socket and connects to Google's public DNS server
+    (8.8.8.8) on port 80 to get the default local IP address.
 
-    socket.AF_INET is the address family for IPv4.
-    socket.SOCK_DGRAM is the socket type for UDP.
+    - socket.AF_INET is the address family for IPv4.
+    - socket.SOCK_DGRAM is the socket type for UDP.
+
     Args:
         None
     Returns:
         The default local IP address of the machine.
     """
     with closing(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) as s:
-        s.connect(("8.8.8.8", 80))
+        s.connect(('8.8.8.8', 80))
         return s.getsockname()[0]
 
 
@@ -59,9 +67,9 @@ def _parse_ssdp_headers(raw: str) -> dict[str, str]:
         A dictionary of the headers.
     """
     headers: dict[str, str] = {}
-    for line in raw.split("\r\n")[1:]:
-        if ":" in line:
-            key, value = line.split(":", 1)
+    for line in raw.split('\r\n')[1:]:
+        if ':' in line:
+            key, value = line.split(':', 1)
             headers[key.strip().lower()] = value.strip()
     return headers
 
@@ -74,21 +82,23 @@ def _looks_like_lg_webos(headers: dict[str, str]) -> bool:
     Returns:
         True if the headers look like a LG WebOS TV, False otherwise.
     """
-    server = headers.get("server", "")
-    st = headers.get("st", "")    # Service Type
-    usn = headers.get("usn", "")    # Service Unique Number
-    href = headers.get("location", "")   # HTTP Location Header
+    server = headers.get('server', '')
+    st = headers.get('st', '')  # Service Type
+    usn = headers.get('usn', '')  # Service Unique Number
+    href = headers.get('location', '')  # HTTP Location Header
     # Heuristics commonly seen on LG webOS TVs
-    text = f"{server} {st} {usn} {href}".lower()
+    text = f'{server} {st} {usn} {href}'.lower()
     return (
-        "urn:lge-com:service:webos-second-screen:1" in text
-        or "webos" in text
-        or "lge" in text
-        or ("lg" in text and "tv" in text)
+        'urn:lge-com:service:webos-second-screen:1' in text
+        or 'webos' in text
+        or 'lge' in text
+        or ('lg' in text and 'tv' in text)
     )
 
 
-def _ssdp_msearch(local_ip: str, sts: str, mx: int = 2, timeout: float = 3.0, repeats: int = 3) -> list[tuple[str, dict[str, str]]]:
+def _ssdp_msearch(
+    local_ip: str, sts: str, mx: int = 2, timeout: float = 3.0, repeats: int = 3
+) -> list[tuple[str, dict[str, str]]]:
     """
     Send a simple SSDP M-SEARCH for the given ST.
     Args:
@@ -98,26 +108,35 @@ def _ssdp_msearch(local_ip: str, sts: str, mx: int = 2, timeout: float = 3.0, re
         timeout: The timeout in seconds.
         repeats: The number of times to send the SSDP M-SEARCH.
     Returns:
-        A list of tuples containing the IP address and headers of the devices found, list of (responder_ip, headers).
+        A list of tuples containing the IP address and headers
+        of the devices found, list of (responder_ip, headers).
     """
     msg_tpl = (
-        "M-SEARCH * HTTP/1.1\r\n"
-        f"HOST: {SSDPMCAST_ADDR[0]}:{SSDPMCAST_ADDR[1]}\r\n"
+        'M-SEARCH * HTTP/1.1\r\n'
+        f'HOST: {SSDPMCAST_ADDR[0]}:{SSDPMCAST_ADDR[1]}\r\n'
         'MAN: "ssdp:discover"\r\n'
-        f"MX: {mx}\r\n"
-        "ST: {st}\r\n"
-        "\r\n"
+        f'MX: {mx}\r\n'
+        'ST: {st}\r\n'
+        '\r\n'
     )
 
     results: list[tuple[str, dict[str, str]]] = []
-    with closing(socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)) as sock:
+    with closing(
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    ) as sock:
         sock.bind((local_ip, 0))
         sock.settimeout(timeout)
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_ip))
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, struct.pack('b', 2))
+        sock.setsockopt(
+            socket.IPPROTO_IP,
+            socket.IP_MULTICAST_IF,
+            socket.inet_aton(local_ip),
+        )
+        sock.setsockopt(
+            socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, struct.pack('b', 2)
+        )
 
         for st in sts:
-            pkt = msg_tpl.format(st=st).encode("ascii")
+            pkt = msg_tpl.format(st=st).encode('ascii')
             for _ in range(repeats):
                 sock.sendto(pkt, SSDPMCAST_ADDR)
                 time.sleep(0.15)
@@ -128,12 +147,14 @@ def _ssdp_msearch(local_ip: str, sts: str, mx: int = 2, timeout: float = 3.0, re
                 data, addr = sock.recvfrom(1024)
             except socket.timeout:
                 break
-            headers = _parse_ssdp_headers(data.decode(errors="ignore"))
+            headers = _parse_ssdp_headers(data.decode(errors='ignore'))
             results.append((addr[0], headers))
         return results
 
 
-def discover_lg_webos_tv_ips(local_ip: Optional[str] = None, timeout: float = 3.0) -> list[str]:
+def discover_lg_webos_tv_ips(
+    local_ip: Optional[str] = None, timeout: float = 3.0
+) -> list[str]:
     """
     Discover the IP addresses of LG WebOS TVs on the network.
     Args:
@@ -145,10 +166,10 @@ def discover_lg_webos_tv_ips(local_ip: Optional[str] = None, timeout: float = 3.
     # Try LG-specific service types first, then fallback to ssdp:all
     local_ip = local_ip or get_default_local_ip()
     sts = [
-        "urn:lge-com:service:webos-second-screen:1",
-        "urn:schemas-upnp-org:device:MediaRenderer:1",
-        "upnp:rootdevice",
-        "ssdp:all",
+        'urn:lge-com:service:webos-second-screen:1',
+        'urn:schemas-upnp-org:device:MediaRenderer:1',
+        'upnp:rootdevice',
+        'ssdp:all',
     ]
     hits = _ssdp_msearch(local_ip, sts, timeout=timeout, repeats=3)
     ips: list[str] = []
@@ -160,7 +181,9 @@ def discover_lg_webos_tv_ips(local_ip: Optional[str] = None, timeout: float = 3.
     return ips
 
 
-def discover_webos_ip(local_ip: Optional[str] = None, timeout: float = 6.0) -> Optional[str]:
+def discover_webos_ip(
+    local_ip: Optional[str] = None, timeout: float = 6.0
+) -> Optional[str]:
     """
     Discover the IP address of a LG WebOS TV on the network.
     Args:
@@ -171,7 +194,7 @@ def discover_webos_ip(local_ip: Optional[str] = None, timeout: float = 6.0) -> O
     """
     ips = discover_lg_webos_tv_ips(local_ip=local_ip, timeout=timeout)
     return ips[0] if ips else None
-    
+
 
 #####################---------WebOS Client---------###########################
 async def webos_pair_connect_and_power_off_async(host: str) -> dict:
@@ -187,16 +210,31 @@ async def webos_pair_connect_and_power_off_async(host: str) -> dict:
     try:
         connected = await client.connect()
         if not connected:
-            return {"success": False, "message": "Failed to connect to TV. Make sure to accept the pairing prompt on the TV!"}
+            return {
+                'success': False,
+                'message': (
+                    'Failed to connect to TV.'
+                    ' Make sure to accept the onscreen pairing request!'
+                ),
+            }
 
-        # If this was first-time pairing, accept the prompt on the TV.
-        # After acceptance, the client_key will be set, and is saved to the keys file.
+        """
+        If this was first-time pairing, accept the prompt on the TV.
+        After acceptance, the client_key will be set, and is saved 
+        to the keys file.
+        """
         if not client_key and client.client_key:
             _save_client_key(host, client.client_key)
 
         await client.power_off()
-        return {"success": True, "message": "Power-off command sent to LG WebOS TV."}
+        return {
+            'success': True,
+            'message': 'Power-off command sent to LG WebOS TV.',
+        }
     except Exception as e:
-        return {"success": False, "message": f"Error sending power-off command to LG WebOS TV: {e}"}
+        return {
+            'success': False,
+            'message': f'Error sending power-off command to LG WebOS TV: {e}',
+        }
     finally:
         await client.disconnect()
