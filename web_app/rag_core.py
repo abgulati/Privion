@@ -1,29 +1,25 @@
-import privion_config_concierge as config_manager
-import utils as privion_utils_module
-import rag_support as rag_support_module
-
-from sentence_transformers import SentenceTransformer, util
-from whoosh.qparser import QueryParser, OrGroup
-from whoosh.query import Term, Or
-from whoosh import scoring
-from falkordb import FalkorDB
-
-from urllib.parse import urlparse
-from bs4 import BeautifulSoup
-from protego import Protego
-import trafilatura
-
-import requests
-import chromadb
+import ast
 import datetime
-import sqlite3
 import pathlib
-import torch
+import re
+import sqlite3
 import time
 import uuid
-import ast
-import gc
-import re
+from urllib.parse import urlparse
+
+import chromadb
+import privion_config_concierge as config_manager
+import rag_support as rag_support_module
+import requests
+import trafilatura
+import utils as privion_utils_module
+from bs4 import BeautifulSoup
+from falkordb import FalkorDB
+from protego import Protego
+from sentence_transformers import SentenceTransformer, util
+from whoosh import scoring
+from whoosh.qparser import OrGroup, QueryParser
+from whoosh.query import Or, Term
 
 
 class Document:
@@ -409,7 +405,7 @@ def get_summary_report(
                         except Exception as e:
                             print(
                                 "Error processing a relationship's summary when adding to summary report. "
-                                'Skipping this summary. Encountered error: {e}'
+                                f'Skipping this summary. Encountered error: {e}'
                             )
                             continue
 
@@ -1680,7 +1676,7 @@ def fetch_webpage(url: str, **kwargs) -> dict:
             'success': False,
             'message': f'Failed to fetch URL: {url}. Error: {str(e)}',
         }
-    except Exception as e:
+    except Exception:
         return _fetch_webpage_fallback(url, user_agent, max_chars, timeout)
 
 
