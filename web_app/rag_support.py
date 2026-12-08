@@ -154,9 +154,7 @@ def bring_graph_db_online():
             ['docker', 'info'], capture_output=True, check=True
         )  # check=True raises if the command returns a non-zero exit code
 
-        print(
-            '\nDocker Engine online, launching with FalkorDB container...\n'
-        )
+        print('\nDocker Engine online, launching with FalkorDB container...\n')
 
         if utils_module.check_if_container_is_running('falkor-db'):
             print('\nFalkorDB container is already running, skipping...\n')
@@ -261,9 +259,7 @@ def bring_perplexica_online():  # launch Perplexica Docker container
                 )
 
         # Container doesn't exist, create it
-        print(
-            '\nDocker Engine online, launching Perplexica container...\n'
-        )
+        print('\nDocker Engine online, launching Perplexica container...\n')
 
         command = [
             'docker',
@@ -448,9 +444,7 @@ def bring_searxng_online():
             return utils_module.start_container(container_name)
 
         # Container doesn't exist, create it
-        print(
-            '\nDocker Engine online, launching SearXNG container...\n'
-        )
+        print('\nDocker Engine online, launching SearXNG container...\n')
 
         command = [
             'docker',
