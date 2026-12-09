@@ -23,14 +23,15 @@ from whoosh.query import Or, Term
 
 
 class Document:
-    def __init__(self, page_content, metadata):
+    def __init__(self, page_content: str, metadata: dict) -> None:
         self.page_content = page_content
         self.metadata = metadata
 
-    def __repr__(self):
-        """Provides string-representation of an object"""
-        # return f"Document(page_content='{self.page_content[:50]}...', metadata={self.metadata})"
-        return f"Document(page_content='{self.page_content}', metadata={self.metadata})"
+    def __repr__(self) -> str:
+        return (
+            f"Document(page_content='{self.page_content}', "
+            f'metadata={self.metadata})'
+        )
 
 
 def init_and_connect_to_rag_context_db() -> tuple[
@@ -38,18 +39,15 @@ def init_and_connect_to_rag_context_db() -> tuple[
 ]:
     try:
         config = config_manager.read_config(['rag_context_db'])
-        rag_context_db = config['rag_context_db']
     except Exception as e:
-        raise RuntimeError(
-            f'Missing config value for rag_context_db: {e}'
-        ) from e
+        raise RuntimeError(f'Error reading rag_context_db config: {e}') from e
 
     try:
-        conn = sqlite3.connect(rag_context_db)
+        conn = sqlite3.connect(config['rag_context_db'])
         cursor = conn.cursor()
     except Exception as e:
         raise RuntimeError(
-            f'Could not connect to rag context database: {e}'
+            f'Error connecting to rag context database: {e}'
         ) from e
 
     try:
@@ -62,7 +60,7 @@ def init_and_connect_to_rag_context_db() -> tuple[
         """)
         conn.commit()
     except Exception as e:
-        raise RuntimeError(f'Could not create rag context table: {e}') from e
+        raise RuntimeError(f'Error creating rag context table: {e}') from e
 
     try:
         privion_utils_module.add_column_if_not_exists(
@@ -74,13 +72,13 @@ def init_and_connect_to_rag_context_db() -> tuple[
 
     except Exception as e:
         raise RuntimeError(
-            f'Could not add necessary columns to rag context table: {e}'
+            f'Error adding rag context table columns: {e}'
         ) from e
 
     return conn, cursor
 
 
-def persist_rag_context(stream_session_id: str, docs: list[Document]):
+def persist_rag_context(stream_session_id: str, docs: list[Document]) -> bool:
     print(
         'Persisting rag context for sessionID '
         f'{stream_session_id} to facilitate calls to get_references()'
@@ -90,19 +88,20 @@ def persist_rag_context(stream_session_id: str, docs: list[Document]):
         conn, cursor = init_and_connect_to_rag_context_db()
     except Exception as e:
         raise RuntimeError(
-            f'Could not initialize and connect to rag context database: {e}'
+            f'Error initializing rag context database: {e}'
         ) from e
 
     try:
         cursor.execute(
-            'INSERT INTO rag_context (stream_session_id, rag_context) VALUES (?, ?)',
+            'INSERT INTO rag_context (stream_session_id, rag_context) '
+            'VALUES (?, ?)',
             (stream_session_id, str(docs)),
         )
 
         conn.commit()
     except Exception as e:
         raise RuntimeError(
-            'Could not persist rag context for stream session '
+            'Error persisting rag context for stream session '
             f'{stream_session_id}: {e}'
         ) from e
     finally:
@@ -117,14 +116,14 @@ def persist_rag_context(stream_session_id: str, docs: list[Document]):
 
 def fetch_rag_context(
     stream_session_id: str, persist_in_db: bool = True
-) -> tuple[list[Document], bool]:
+) -> tuple[str | None, bool]:
     print(f'Fetching rag context for sessionID: {stream_session_id}')
 
     try:
         conn, cursor = init_and_connect_to_rag_context_db()
     except Exception as e:
         raise RuntimeError(
-            f'Could not initialize and connect to rag context database: {e}'
+            f'Error initializing rag context database: {e}'
         ) from e
 
     try:
@@ -150,7 +149,7 @@ def fetch_rag_context(
 
     except Exception as e:
         raise RuntimeError(
-            f'Could not fetch rag context for sessionID: {stream_session_id}: {e}'
+            f'Error fetching rag context for session {stream_session_id}: {e}'
         ) from e
     finally:
         cursor.close()
@@ -169,7 +168,7 @@ def delete_rag_context(stream_session_id: str) -> bool:
         conn, cursor = init_and_connect_to_rag_context_db()
     except Exception as e:
         raise RuntimeError(
-            f'Could not initialize and connect to rag context database: {e}'
+            f'Error initializing rag context database: {e}'
         ) from e
 
     try:
@@ -181,7 +180,7 @@ def delete_rag_context(stream_session_id: str) -> bool:
         conn.commit()
     except Exception as e:
         raise RuntimeError(
-            f'Could not delete rag context for sessionID: {stream_session_id}: {e}'
+            f'Error deleting rag context for session {stream_session_id}: {e}'
         ) from e
     finally:
         cursor.close()
@@ -195,44 +194,35 @@ def delete_rag_context(stream_session_id: str) -> bool:
 
 def extract_content_source_and_page_data_from_summary_text(
     summary_text: str,
-) -> tuple[str, str, list]:
+) -> tuple[str, str, list[int]]:
     """
-    Extracts content data, source document name and page numbers
+    Extract content data, source document name and page numbers
     from a text string ending with the pattern:
     `{Source Document Name: xxx}\n{Page Number(s): [y,z]}\n\n`
 
-    This pattern is established in the `process_nodes_and_relationships()`
-    method of `hf_waitress.py`.
+    This pattern is established in the
+    `process_nodes_and_relationships()` method of `hf_waitress.py`.
 
-    Args:
-        summary_text (str): The input text containing the metadata
-
-    Returns:
-        tuple[str, str, list]: (
-            content_data, source_document_name, page_numbers_list
-        )
+    Returns (content_data, source_document_name, page_numbers_list).
     """
     try:
         source_pattern = r'{Source Document Name: (.*?)}'
         """
-        () creates a capturing group and .*? matches any char 
-        except newline zero or more times, non-greedily
+        () creates a capturing group; .*? matches any char except newline
+        zero or more times, non-greedily.
         """
 
         source_match = re.search(source_pattern, summary_text)
         source_doc_name = source_match.group(1) if source_match else ''
         """
-        group(1) returns the first (and in this case, only) 
-        capturing group. 0 would return the entire match.
+        group(1) returns the first (and only) capturing group; group(0)
+        would return the entire match.
         """
 
         page_pattern = r'{Page Number\(s\): \[(.*?)\]}'
         page_match = re.search(page_pattern, summary_text)
         if page_match:
-            """
-            Convert a string representation of a list of 
-            integers to an actual list of integers
-            """
+            """Convert a string list representation to a list of ints."""
             pages_str = page_match.group(1)
             if pages_str:
                 pages = [int(p.strip()) for p in pages_str.split(',')]
@@ -249,11 +239,7 @@ def extract_content_source_and_page_data_from_summary_text(
 
         return content_data, source_doc_name, pages
     except Exception as e:
-        print(
-            'Could not extract content data, source document name '
-            'and page numbers from summary text, returning unchanged '
-            f'summary text. Encountered error: {e}'
-        )
+        print(f'Error extracting summary metadata, returning raw text: {e}')
         return summary_text, '', [1]
 
 
@@ -263,34 +249,29 @@ def get_summary_report(
     user_query: str,
 ) -> tuple[str, list[Document]]:
     """
-    Receives a dictionary of chunk entities complete with 1) The summaries for the
-    comprising nodes and relationships, 2) The graph RAG context length limit in
-    characters, and 3) The user query.
+    Build a summary report from a chunk-entities dict holding node and
+    relationship summaries. `user_query` reranks the summaries when
+    `graph_rag_context_length_limit_chars` is exceeded.
 
-    The user query is used to rerank the summaries if the provided limit is exceeded.
+    Returns a summary report string and a list of Document objects. Each
+    entry is assembled as:
 
-    Returns a summary report string and a list of Document objects, comprising the
-    summaries as Document objects, which are assembled as follows:
-
-    1. A summary-preface string is constructed basis the node/relationship entity's details
-    2. For a given summary, the source-doc-name and page number(s) are extracted from the summary text.
-    3. A source-link is constructed using the source-doc-name and page number(s)
-    4. An entry is formatted as follows:
+    1. A summary-preface string from the node/relationship details.
+    2. Source-doc-name and page number(s) extracted from the summary text.
+    3. A source-link built from those values.
+    4. The entry formatted as:
         {Summary Preface String} -
         source_link:{source_link}:
         {Summary Text}
         source_link:{source_link}
         \n\n
-    5. The entry is added to the summary-report set and the summary-doc-objects list,
-    with exceptions handled via a simplified entry fallback.
+    5. The entry is added to the summary-report set and summary-doc list,
+    with a simplified entry fallback on failure.
 
-    The summary-report set is used to ensure that the same summary is not added multiple
-    times to the summary report.
-    The summary-doc-objects list is used to store the summaries as Document objects,
-    which are then used to rerank the summaries if the provided limit is exceeded.
-
+    The set de-duplicates summaries in the report. The Document list backs
+    reranking when the length limit is exceeded.
     """
-    print(f'\n\nGetting summary report\n\n')
+    print('\n\nGetting summary report\n\n')
 
     summary_report = set()
     summary_doc_objects = []
@@ -308,23 +289,34 @@ def get_summary_report(
                     if not node.get('summary'):
                         continue  # Skip nodes with no summaries
 
-                    for summary in node.get(
-                        'summary', []
-                    ):  # There may be multiple summaries for a single node, so we iterate over the list of summaries.
+                    # A node may have multiple summaries; iterate the list.
+                    for summary in node.get('summary', []):
                         try:
                             if not summary:
                                 continue
 
-                            summary_preface_string = f"Summary for entity '{node['name']}' of type '{node['type']}'"
+                            summary_preface_string = (
+                                f"Summary for entity '{node['name']}' of "
+                                f"type '{node['type']}'"
+                            )
 
                             try:
-                                content_data, source_doc_name, pages = (
+                                _, source_doc_name, pages = (
                                     extract_content_source_and_page_data_from_summary_text(
                                         summary
                                     )
                                 )
-                                source_link = f'http://llm-citations-database.net/source?doc_name={source_doc_name}&page_number={[pages[0]]}'
-                                page_content_entry = f'{summary_preface_string} -\nsource_link:{source_link}:\n{summary}\nsource_link:{source_link}\n\n'
+                                source_link = (
+                                    'http://llm-citations-database.net/source?'
+                                    f'doc_name={source_doc_name}'
+                                    f'&page_number={[pages[0]]}'
+                                )
+                                page_content_entry = (
+                                    f'{summary_preface_string} -\n'
+                                    f'source_link:{source_link}:\n'
+                                    f'{summary}\n'
+                                    f'source_link:{source_link}\n\n'
+                                )
 
                                 summary_doc_objects.append(
                                     Document(
@@ -338,25 +330,29 @@ def get_summary_report(
 
                             except Exception as e:
                                 print(
-                                    'Could not convert GraphRAG context to Document object, skipping. '
-                                    f'Encountered error: {e}'
+                                    'Error converting GraphRAG context to '
+                                    f'Document object, skipping: {e}'
                                 )
-                                page_content_entry = f'{summary_preface_string} - {summary}'  # The summary, as generated in the process_nodes_and_relationships method of hf_waitress.py, contains metadata and newline spacing.
+                                # The summary from
+                                # process_nodes_and_relationships() in
+                                # hf_waitress.py includes metadata and
+                                # newline spacing.
+                                page_content_entry = (
+                                    f'{summary_preface_string} - {summary}'
+                                )
 
                             summary_report.add(page_content_entry)
 
                         except Exception as e:
                             print(
-                                "Error processing a node's summary when adding to summary report. "
-                                f'Skipping this summary. Encountered error: {e}'
+                                f'Error processing node summary, skipping: {e}'
                             )
                             continue
 
             except Exception as e:
                 print(
-                    'Error processing node in chunk_data when adding to summary report, '
-                    'likely a corrupt dict. Skipping node summaries for this chunk. '
-                    f'Encountered error: {e}'
+                    'Error processing nodes in chunk data, likely a corrupt '
+                    f'dict; skipping node summaries: {e}'
                 )
 
             try:
@@ -371,16 +367,30 @@ def get_summary_report(
                             if not summary:
                                 continue
 
-                            summary_preface_string = f"Summary for relationship '{relationship['relationship']}' between entities '{relationship['source']}' and '{relationship['target']}'"
+                            summary_preface_string = (
+                                'Summary for relationship '
+                                f"'{relationship['relationship']}' between "
+                                f"entities '{relationship['source']}' and "
+                                f"'{relationship['target']}'"
+                            )
 
                             try:
-                                content_data, source_doc_name, pages = (
+                                _, source_doc_name, pages = (
                                     extract_content_source_and_page_data_from_summary_text(
                                         summary
                                     )
                                 )
-                                source_link = f'http://llm-citations-database.net/source?doc_name={source_doc_name}&page_number={[pages[0]]}'
-                                page_content_entry = f'{summary_preface_string} -\nsource_link:{source_link}:\n{summary}\nsource_link:{source_link}\n\n'
+                                source_link = (
+                                    'http://llm-citations-database.net/source?'
+                                    f'doc_name={source_doc_name}'
+                                    f'&page_number={[pages[0]]}'
+                                )
+                                page_content_entry = (
+                                    f'{summary_preface_string} -\n'
+                                    f'source_link:{source_link}:\n'
+                                    f'{summary}\n'
+                                    f'source_link:{source_link}\n\n'
+                                )
 
                                 summary_doc_objects.append(
                                     Document(
@@ -394,7 +404,8 @@ def get_summary_report(
 
                             except Exception as e:
                                 print(
-                                    f'Could not convert GraphRAG context to Document object, skipping. Encountered error: {e}'
+                                    'Error converting GraphRAG context to '
+                                    f'Document object, skipping: {e}'
                                 )
                                 page_content_entry = (
                                     f'{summary_preface_string} - {summary}'
@@ -404,23 +415,19 @@ def get_summary_report(
 
                         except Exception as e:
                             print(
-                                "Error processing a relationship's summary when adding to summary report. "
-                                f'Skipping this summary. Encountered error: {e}'
+                                f'Error processing relationship summary, '
+                                f'skipping: {e}'
                             )
                             continue
 
             except Exception as e:
                 print(
-                    'Error processing relationship in chunk_data when adding to summary report, '
-                    'likely a corrupt dict. Skipping relationship summaries for this chunk. '
-                    f'Encountered error: {e}'
+                    'Error processing relationships in chunk data, likely a '
+                    f'corrupt dict; skipping: {e}'
                 )
 
     except Exception as e:
-        print(
-            'Could not process summary report, skipping remaining items and exiting. '
-            f'Encountered error: {e}'
-        )
+        print(f'Error processing summary report, skipping remaining items: {e}')
 
     textual_summary_report = ''.join(summary_report)
 
@@ -436,26 +443,26 @@ def get_summary_report(
 
             for doc in reranked_summaries_list:
                 if (
-                    len(trimmed_summary_report) + len(str(doc.page_content))
+                    len(trimmed_summary_report) + len(doc.page_content)
                     > graph_rag_context_length_limit_chars
                 ):
                     break
-                trimmed_summary_report += str(doc.page_content)
+                trimmed_summary_report += doc.page_content
 
             return trimmed_summary_report, reranked_summaries_list
 
         except Exception as e:
             print(
-                'Could not rerank & trim GraphRAG summaries, returning original summary report. '
-                f'Encountered error: {e}'
+                'Error reranking and trimming GraphRAG summaries, '
+                f'returning original report: {e}'
             )
 
     return textual_summary_report, summary_doc_objects
 
 
-def get_summary_and_source_documents_for_node(graph, name, node_type):
-    # print(f"\nChecking if summary for node {name} of type {node_type} exists in graph\n")
-
+def get_summary_and_source_documents_for_node(
+    graph: FalkorDB, name: str, node_type: str
+) -> tuple[list, list]:
     try:
         node_name = rag_support_module.sanitize_names(name)
 
@@ -467,7 +474,6 @@ def get_summary_and_source_documents_for_node(graph, name, node_type):
         result = graph.query(query)
 
         if hasattr(result, 'result_set') and result.result_set:
-            # print(f"\nExisting summary for node found: {result.result_set[0][0]}\n")
             summary_list = (
                 list(result.result_set[0][0]) if result.result_set[0][0] else []
             )
@@ -476,27 +482,27 @@ def get_summary_and_source_documents_for_node(graph, name, node_type):
             )
             return summary_list, source_documents_list
         else:
-            # print(f"\nNo existing summary for node found...\n")
-            return [], []  # If no summary is found, return an empty list:
+            return [], []
 
     except Exception as e:
         print(
-            f'Could not check if node {name} of type {node_type} exists in graph, returning empty list. Encountered error: {e}'
+            f'Error checking summary for node {name} of type {node_type}: {e}'
         )
         return [], []
 
 
 def get_summaries_for_all_nodes(
     nodes: list, graph: FalkorDB, get_source_documents: bool = False
-):
+) -> list[dict]:
     nodes_with_existing_summaries = []
-    processed_nodes = {}  # Will de-duplicate nodes!
+    processed_nodes = {}
 
-    for _, node in enumerate(nodes):
+    for node in nodes:
         try:
             if not isinstance(node, dict):
                 print(
-                    f'Skipping summary retrieval for node - Invalid Type: Expected a dict, got {type(node).__name__}'
+                    'Skipping node summary retrieval; expected dict, got '
+                    f'{type(node).__name__}'
                 )
                 continue
 
@@ -505,13 +511,13 @@ def get_summaries_for_all_nodes(
 
             if name == '' or node_type == '':
                 print(
-                    f"Skipping summary retrieval for node because it's missing required fields: name={name}, type={node_type}"
+                    'Skipping node summary retrieval; missing required '
+                    f'fields: name={name}, type={node_type}'
                 )
                 continue
 
             node_key = (name, node_type)
             if node_key in processed_nodes:
-                # print(f"Skipping duplicate node {name} of type {node_type} when checking for existing summaries in graph DB")
                 continue
 
             try:
@@ -524,10 +530,11 @@ def get_summaries_for_all_nodes(
                 existing_summary = []
                 existing_source_documents = []
                 print(
-                    f'Could not check existing summary for node {name} of type {node_type}, skipping. Encountered error: {e}'
+                    f'Error checking summary for node {name} of type '
+                    f'{node_type}, skipping: {e}'
                 )
 
-            # update node in chunk_entities dict:
+            # Update the node in the chunk_entities dict:
             if get_source_documents:
                 nodes_with_existing_summaries.append(
                     {
@@ -550,17 +557,19 @@ def get_summaries_for_all_nodes(
 
         except Exception as e:
             print(
-                f'Could not get summary for node {name} of type {node_type}, skipping. Encountered error: {e}'
+                f'Error getting summary for node {name} of type '
+                f'{node_type}, skipping: {e}'
             )
 
     return nodes_with_existing_summaries
 
 
 def get_summary_and_source_documents_for_relationship(
-    graph, source, target, relationship_type
-):
-    # print(f"\nChecking if summary for relationship {source} -> {target} ({relationship_type}) exists in graph\n")
-
+    graph: FalkorDB,
+    source: str,
+    target: str,
+    relationship_type: str,
+) -> tuple[list, list]:
     source_label = rag_support_module.sanitize_names(source)
     target_label = rag_support_module.sanitize_names(target)
 
@@ -573,7 +582,6 @@ def get_summary_and_source_documents_for_relationship(
         result = graph.query(query)
 
         if hasattr(result, 'result_set') and result.result_set:
-            # print(f"\nExisting summary for relationship found: {result.result_set[0][0]}\n")
             summary_list = (
                 list(result.result_set[0][0]) if result.result_set[0][0] else []
             )
@@ -582,46 +590,48 @@ def get_summary_and_source_documents_for_relationship(
             )
             return summary_list, source_documents_list
         else:
-            # print(f"\nNo existing summary for relationship found...\n")
-            return [], []  # If no summary is found, return an empty list:
+            return [], []
 
     except Exception as e:
         print(
-            f'Could not check if summary for relationship {source} -> {target} ({relationship_type}) exists in graph, returning empty list. Encountered error: {e}'
+            f'Error checking summary for relationship {source} -> {target} '
+            f'({relationship_type}): {e}'
         )
         return [], []
 
 
 def get_summaries_for_all_relationships(
     relationships: list, graph: FalkorDB, get_source_documents: bool = False
-):
-
+) -> list[dict]:
     relationships_with_existing_summaries = []
-    processed_relationships = {}  # Will de-duplicate relationships!
+    processed_relationships = {}
 
-    for _, relationship in enumerate(relationships):
+    for relationship in relationships:
         try:
             if not isinstance(relationship, dict):
                 print(
-                    f'Skipping summary retrieval for relationship - Invalid Type: Expected a dict, got {type(relationship).__name__}'
+                    'Skipping relationship summary retrieval; expected '
+                    f'dict, got {type(relationship).__name__}'
                 )
                 continue
 
             source = str(relationship.get('source', ''))
             target = str(relationship.get('target', ''))
+            # Added as sanitize_names().upper() hence formatting here too!
             relationship_type = rag_support_module.sanitize_names(
                 str(relationship.get('relationship', '')).upper()
-            )  # Added as sanitize_names().upper() hence formatting here too!
+            )
 
             if source == '' or target == '' or relationship_type == '':
                 print(
-                    f"Skipping summary retrieval for relationship because it's missing required fields: source={source}, target={target}, relationship={relationship_type}"
+                    'Skipping relationship summary retrieval; missing '
+                    f'required fields: source={source}, target={target}, '
+                    f'relationship={relationship_type}'
                 )
                 continue
 
             relationship_key = (source, target, relationship_type)
             if relationship_key in processed_relationships:
-                # print(f"Skipping duplicate relationship {source} -> {target} ({relationship_type}) when checking for existing summaries in graph DB")
                 continue
 
             try:
@@ -637,7 +647,9 @@ def get_summaries_for_all_relationships(
                 existing_summary = []
                 existing_source_documents = []
                 print(
-                    f'Could not check existing summary for relationship {source} -> {target} ({relationship_type}), skipping. Encountered error: {e}'
+                    f'Error checking summary for relationship '
+                    f'{source} -> {target} ({relationship_type}), '
+                    f'skipping: {e}'
                 )
 
             if get_source_documents:
@@ -664,7 +676,8 @@ def get_summaries_for_all_relationships(
 
         except Exception as e:
             print(
-                f'Could not get summary for relationship {source} -> {target} ({relationship_type}), skipping. Encountered error: {e}'
+                f'Error getting summary for relationship {source} -> '
+                f'{target} ({relationship_type}), skipping: {e}'
             )
 
     return relationships_with_existing_summaries
@@ -674,28 +687,31 @@ def get_summaries_from_graph_db(
     chunk_entities: dict, selected_knowledge_domain: str, graph: FalkorDB
 ) -> dict:
     """
-    Receives a merged chunk_entities dict, which is the result of the merge-chunk_entities_for_graph_rag method:
+    Check the GraphDB for existing summaries for every node and
+    relationship in `chunk_entities`, the merged output of
+    `merge_chunk_entities_for_graph_rag()`:
 
     chunk_entities = {
         '0': {
-            '<entities_and_relationships>': '<complete_entities_and_relationships_dict>',
+            '<entities_and_relationships>': '<complete_dict>',
             '<chunk_text>': '<text>',
             '<source_doc_name>': '<name>'
         }
     }
-
-    And for each node and relationship in the 'entities_and_relationships' dict, checks for existing summaries in the GraphDB.
     """
 
     print(
-        f'\nStoring entities and relationships in {selected_knowledge_domain} graph DB\n'
+        '\nStoring entities and relationships in '
+        f'{selected_knowledge_domain} graph DB\n'
     )
 
     try:
-        # Get summaries for all nodes and relationships:
+        # Get summaries for all nodes and relationships.
         for chunk_number, chunk_data in chunk_entities.items():
             print(
-                f'\nChecking for existing summaries for all nodes and relationships in chunk {chunk_number} of total {len(chunk_entities)} chunks...\n'
+                '\nChecking for existing summaries for all nodes and '
+                f'relationships in chunk {chunk_number} of total '
+                f'{len(chunk_entities)} chunks...\n'
             )
 
             try:
@@ -709,7 +725,8 @@ def get_summaries_from_graph_db(
                 ] = nodes_with_existing_summaries
             except Exception as e:
                 print(
-                    f'Error checking for existing summaries for nodes, skipping chunk {chunk_number}. Encountered error: {e}'
+                    f'Error checking summaries for nodes in chunk '
+                    f'{chunk_number}, skipping: {e}'
                 )
 
             try:
@@ -727,18 +744,19 @@ def get_summaries_from_graph_db(
                 ] = relationships_with_existing_summaries
             except Exception as e:
                 print(
-                    f'Error checking for existing summaries for relationships, skipping chunk {chunk_number}. Encountered error: {e}'
+                    f'Error checking summaries for relationships in chunk '
+                    f'{chunk_number}, skipping: {e}'
                 )
 
     except Exception as e:
-        print(f'Could not get summaries from graph DB: {e}')
+        print(f'Error getting summaries from graph DB: {e}')
 
     return chunk_entities
 
 
 def merge_chunk_entities_for_graph_rag(chunk_entities: dict) -> dict:
     """
-    Receives a complete chunk_entities dict:
+    Merge a complete chunk_entities dict of the form:
 
     chunk_entities = {
         '<graph_chunk_number_1>': {
@@ -747,23 +765,19 @@ def merge_chunk_entities_for_graph_rag(chunk_entities: dict) -> dict:
             '<source_doc_name>': '<name>',
             '<page_number>': '<page_number>'
         },
-        '<graph_chunk_number_2>': {
-            '<entities_and_relationships>': '<node_relationships_dict>',
-            '<chunk_text>': '<text>',
-            '<source_doc_name>': '<name>',
-            '<page_number>': '<page_number>'
-        },
         ...
     }
 
-    And returns a merged chunk_entities dict, because all entities and relationships are extracted from RAG context (user-query + semantic & lexical search results),
-    and merging will allow for de-duplication of nodes and relationships in the get_summary step, which is all we need for querying the GraphDB: nodes & relationships.
+    All entities and relationships come from RAG context (user query plus
+    semantic and lexical search), so merging enables de-duplication in the
+    get-summary step; only nodes and relationships are needed to query the
+    GraphDB.
 
-    NOTE: Check docstring in assemble-chunks_for_graph_rag() for more details on the specific keys present! The 'page_number' key is not merged as that would be useless!
+    NOTE: see `assemble_chunks_for_graph_rag()` for the specific keys.
+    'page_number' is intentionally not merged.
     """
 
-    # print(f"\n\nMerging chunk entities for graph RAG. Received chunk_entities: \n {chunk_entities}\n\n")
-    print(f'\nMerging chunk entities for graph RAG.\n')
+    print('\nMerging chunk entities for graph RAG.\n')
 
     chunk_entities_merged = {
         0: {
@@ -773,47 +787,48 @@ def merge_chunk_entities_for_graph_rag(chunk_entities: dict) -> dict:
         }
     }
 
-    for _, chunk_data in chunk_entities.items():
+    for chunk_data in chunk_entities.values():
         try:
             chunk_entities_merged[0]['chunk_text'] += (
                 f'{chunk_data["chunk_text"]} '
             )
+            # extend() appends all elements; duplicates are handled later in
+            # the get-summaries step.
             chunk_entities_merged[0]['entities_and_relationships'][
                 'nodes'
-            ].extend(
-                chunk_data['entities_and_relationships']['nodes']
-            )  # extend() is used to add multiple elements to the end of the list...
+            ].extend(chunk_data['entities_and_relationships']['nodes'])
             chunk_entities_merged[0]['entities_and_relationships'][
                 'relationships'
-            ].extend(
-                chunk_data['entities_and_relationships']['relationships']
-            )  # and we don't care about de-duplicating here as that'll happen anyways in the get_summaries step!
+            ].extend(chunk_data['entities_and_relationships']['relationships'])
             chunk_entities_merged[0]['source_doc_name'] += (
                 f'{chunk_data["source_doc_name"]} '
             )
 
         except Exception as e:
             print(
-                f'Could not merge chunk entities for graph RAG, proceeding with original chunk_entities dict. WARNING: Duplicates may be present, negatively impacting the context window! Encountered error: {e}'
+                'Error merging chunk entities for graph RAG; proceeding '
+                'with the original dict. WARNING: duplicates may remain, '
+                f'affecting the context window: {e}'
             )
 
     return chunk_entities_merged
 
 
 def assemble_chunks_for_graph_rag(
-    docs: list[Document], user_query: str = None
+    docs: list[Document], user_query: str | None = None
 ) -> dict:
     """
-    Transforms docs, which is a list of Document objects:
+    Transform a list of Document objects:
 
         docs = [
             Document(
-                page_content = '<page_content>',
-                metadata = {
+                page_content='<page_content>',
+                metadata={
                     'source_link': '<source_link>',
                     'source': '<source_filepath>',
                     'page_number': '<page_number>',
-                    'entities_and_relationships': '<entities_and_relationships>'
+                    'entities_and_relationships':
+                        '<entities_and_relationships>'
                 }
             ),
             ...
@@ -826,37 +841,44 @@ def assemble_chunks_for_graph_rag(
                 'chunk_text': '<page_content>',
                 'source_doc_name': '<source_filepath>',
                 'page_number': '<page_number>',
-                'entities_and_relationships': '<entities_and_relationships>'
+                'entities_and_relationships':
+                    '<entities_and_relationships>'
             },
             ...
         }
 
-    for the purposes of GraphRAG's query-response pipeline.
+    for GraphRAG's query-response pipeline.
 
-    NOTE: While 'source_doc_name' and 'page_number' data is being added here, it's unnecessary for the GraphRAG query-response pipeline, because this data is directly
-    obtained from the GraphDB itself at a later step: In get-summaries_from_graph_db(), the get-summaries_for_all_nodes() and get-summaries_for_all_relationships()
-    methods are used to obtain the 'source_doc_name' and 'page_number' data for each node and relationship respectively, by setting get_source_documents=True.
+    NOTE: 'source_doc_name' and 'page_number' are unnecessary for the
+    pipeline; the GraphDB summary provides them later. In
+    `get_summaries_from_graph_db()`, `get_summaries_for_all_nodes()` and
+    `get_summaries_for_all_relationships()` fetch them by setting
+    `get_source_documents=True`.
 
-    The main source doc and page number data is obtained from the summary in the GraphDB, as summaries always end with the following pattern:
+    Summaries in the GraphDB always end with:
 
-        {Source Document Name: AMD_Q4_and_FY_24_EarningsRelease_FINAL}{Page Number(s): [8]}  # For example...
+        {Source Document Name: AMD_Q4_and_FY_24_EarningsRelease_FINAL}
+        {Page Number(s): [8]}  # For example...
 
-    In fact, 'chunk_text' is also unnecessary as only the nodes and relationships are needed for GraphRAG, not the actual text!
-    So they're all simply added here incase this data proves useful for some future downstream tasks.
+    'chunk_text' is also unnecessary (only nodes and relationships are
+    needed); all fields are kept in case future downstream tasks use them.
     """
     try:
         chunk_entities = {}
-        graph_chunk_count = (
-            1  # Same init as in convert-doc_chunks_to_graph_entities()
-        )
+        # Same init as in convert-doc_chunks_to_graph_entities()
+        graph_chunk_count = 1
 
-        if (
-            user_query is not None
-        ):  # For legacy-GraphRAG response query-pipeline, we need to add the user query as a chunk
+        # For the legacy GraphRAG query pipeline, add the user query as a
+        # chunk.
+        if user_query is not None:
             user_query = (
                 user_query.replace("'", '').replace('<br>', '').replace('?', '')
             )
-            user_query_chunk_text = f'Do not attempt to answer any query that follows, simply proceed to extract nodes and relationships from the following text:\n{user_query}'
+            user_query_chunk_text = (
+                'Do not attempt to answer any query that follows, simply '
+                'proceed to extract nodes and relationships from the '
+                f'following text:\n{user_query}'
+            )
             chunk_entities[graph_chunk_count] = {
                 'chunk_text': user_query_chunk_text,
                 'source_doc_name': 'user_query',
@@ -868,44 +890,46 @@ def assemble_chunks_for_graph_rag(
         for count, doc in enumerate(docs):
             try:
                 source_filename = (
-                    pathlib.Path(rf'{str(doc.metadata.get("source"))}')
+                    pathlib.Path(rf'{doc.metadata.get("source")}')
                     .resolve()
                     .name
                 )
 
                 page_number_list = []
-                try:  # page numbers while useful are non-essential which is why I'm wrapping in a dedicated try-except block that does not raise an error!
+                # Page numbers are useful but non-essential, so a dedicated
+                # try-except avoids failing the whole chunk.
+                try:
                     page_number_list.append(
                         int(doc.metadata.get('page_number'))
                     )
-                    page_number_list = list(
-                        set(page_number_list)
-                    )  # Remove duplicates
+                    # Remove duplicates.
+                    page_number_list = list(set(page_number_list))
                 except Exception as e:
                     print(
-                        f'Could not obtain page number from context document number {count} of {len(docs)} documents, skipping. Encountered error: {e}'
+                        f'Error getting page number for document {count} of '
+                        f'{len(docs)}, skipping: {e}'
                     )
 
+                # See the docstring for details on these keys.
                 chunk_entities[graph_chunk_count] = {
-                    'chunk_text': str(doc.page_content)
-                    .strip()
-                    .replace("'", ''),
+                    'chunk_text': doc.page_content.strip().replace("'", ''),
                     'source_doc_name': source_filename,
                     'page_number': page_number_list,
                     'entities_and_relationships': ast.literal_eval(
                         doc.metadata.get('entities_and_relationships', '{}')
                     ),
-                }  # check note in the docstring for more details on which keys are added here and why!
+                }
                 graph_chunk_count += 1
             except Exception as e:
                 print(
-                    f'Error processing context document number {count} of {len(docs)} documents in assemble-chunks_for_graph_db(): {e}'
+                    f'Error processing context document {count} of '
+                    f'{len(docs)}: {e}'
                 )
 
     except Exception as e:
-        raise Exception(
-            f'Could not assemble chunk_entities dictionary for GraphRAG: {e}'
-        )
+        raise RuntimeError(
+            f'Error assembling chunk_entities dictionary for GraphRAG: {e}'
+        ) from e
 
     return chunk_entities
 
@@ -914,25 +938,28 @@ def execute_graph_rag(
     user_query: str, docs_with_graph_entities: list[Document]
 ) -> tuple[str, list[Document]]:
     """
-    Receives a list of Document objects, comprising combined RAG results from local and Web sources, all containing
-    graph 'entities_and_relationships' in their metadata (set to empty dict for WebRAG / if no graph data is present).
+    Execute GraphRAG on a list of Document objects holding combined local and
+    Web RAG results. Their metadata carries 'entities_and_relationships'
+    (empty dict for WebRAG / if no graph data is present).
 
-    Will use append-graph_entities_to_chunks() to transform the list of Document objects into a dictionary of chunk_entities,
-    (see that method for detailed documentation on the structure of docs and chunk_entities), and then merges them into a
-    singular chunk_entity for querying the GraphDB to obtain summaries via merge-chunk_entities_for_graph_rag()
-    (as we're only interested in the total list of nodes & relationships for GraphDB-queries).
+    `assemble_chunks_for_graph_rag()` builds chunk_entities from the docs
+    (see it for the structures); `merge_chunk_entities_for_graph_rag()`
+    merges them into one chunk for the GraphDB summary queries, as only the
+    total list of nodes and relationships matters.
 
-    Inline comments in the merge method explain that deduplication of the list of nodes & relationships occurs naturally later.
+    Deduplication of nodes and relationships occurs naturally in the merge
+    step (see its comments). The merged chunk_entities are then used to
+    fetch summaries from the GraphDB, which `get_summary_report()`
+    de-duplicates and formats into a summary report.
 
-    Finally, the merged chunk_entities are used to fetch summaries from the GraphDB via the get-summary methods, and the summaries
-    are deduplicated and formatted into a summary report via get-summary_report().
-
-    Returns: A summary report string and a list combining the summaries and Web Documents as Document objects.
-    See method get-summary_report() for detailed documentation on the structure of the summary report and the list of Document objects.
+    Returns a summary report string and a list combining the summaries and
+    Web Documents as Document objects. See `get_summary_report()` for the
+    structure of the report and list.
     """
 
     print(
-        f'\n\nExecuting GraphRAG. Timestamp: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}\n\n'
+        '\n\nExecuting GraphRAG. Timestamp: '
+        f'{datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}\n\n'
     )
 
     # --- 1. SEPARATE WEB DOCS FROM GRAPH DOCS ---
@@ -940,35 +967,37 @@ def execute_graph_rag(
     web_docs = []
 
     for doc in docs_with_graph_entities:
+        # A blank dict is falsy, so the else block handles Web Docs.
         if doc.metadata.get('entities_and_relationships'):
             graph_docs.append(doc)
-        else:  # blank dict will result in a False check, and the else block will execute
+        else:
             web_docs.append(doc)
 
     print(
-        f'Graph Pipeline: Processing {len(graph_docs)} Graph Docs and preserving {len(web_docs)} Web Docs.'
+        f'Graph Pipeline: Processing {len(graph_docs)} Graph Docs and '
+        f'preserving {len(web_docs)} Web Docs.'
     )
 
     # --- 2. SETUP GRAPH DB ---
     try:
         rag_support_module.bring_graph_db_online()
     except Exception as e:
-        raise Exception(
-            f'Could not bring graph DB or graphing model online: {e}'
-        )
+        raise RuntimeError(
+            f'Error bringing graph DB or graphing model online: {e}'
+        ) from e
 
     try:
         selected_knowledge_domain = config_manager.read_config(
             ['selected_knowledge_domain']
         )['selected_knowledge_domain']
         client = rag_support_module.get_graph_db_client()
-        graph = client.select_graph(
-            selected_knowledge_domain
-        )  # Will create the graph if it doesn't exist
+        # Will create the graph if it doesn't exist.
+        graph = client.select_graph(selected_knowledge_domain)
     except Exception as e:
-        raise Exception(
-            f"Could not connect to / initialize graph for '{selected_knowledge_domain}' domain in graph DB: {e}"
-        )
+        raise RuntimeError(
+            'Error connecting to / initializing graph for '
+            f"'{selected_knowledge_domain}' in graph DB: {e}"
+        ) from e
 
     # --- 3. EXECUTE GRAPH PIPELINE (ON GRAPH DOCS ONLY) ---
     summaries_list = []
@@ -980,24 +1009,27 @@ def execute_graph_rag(
                 graph_docs, user_query=None
             )
             print(
-                f'\n\nlen of complete_chunk_entities: \n {len(complete_chunk_entities.items())}\n\n'
+                '\n\nlen of complete_chunk_entities: \n '
+                f'{len(complete_chunk_entities.items())}\n\n'
             )
-            # for item in list(complete_chunk_entities.items()):
-            #     print(f"\n\n{item}\n\n")
         except Exception as e:
-            raise Exception(f'Could not assemble chunks for graph DB: {e}')
+            raise RuntimeError(
+                f'Error assembling chunks for graph DB: {e}'
+            ) from e
 
         try:
             merged_graph_rag_entities_and_relationships_dict = (
                 merge_chunk_entities_for_graph_rag(complete_chunk_entities)
             )
             print(
-                f'\n\nlen of merged_graph_rag_entities_and_relationships_dict: \n {len(merged_graph_rag_entities_and_relationships_dict)}\n\n'
+                '\n\nlen of merged_graph_rag_entities_and_relationships_dict:'
+                f' \n {len(merged_graph_rag_entities_and_relationships_dict)}'
+                '\n\n'
             )
         except Exception as e:
-            raise Exception(
-                f'Fatal error merging chunk entities for GraphRAG: {e}'
-            )
+            raise RuntimeError(
+                f'Error merging chunk entities for GraphRAG: {e}'
+            ) from e
 
         try:
             summarized_and_deduplicated_chunk_entities = (
@@ -1008,9 +1040,10 @@ def execute_graph_rag(
                 )
             )
         except Exception as e:
-            raise Exception(
-                f'Could not fetch summaries for entities and relationships from graph DB: {e}'
-            )
+            raise RuntimeError(
+                'Error fetching summaries for entities and relationships '
+                f'from graph DB: {e}'
+            ) from e
 
         try:
             graph_rag_context_length_limit_chars = int(
@@ -1024,7 +1057,7 @@ def execute_graph_rag(
                 user_query,
             )
         except Exception as e:
-            raise Exception(f'Could not get summary report: {e}')
+            raise RuntimeError(f'Error getting summary report: {e}') from e
 
     else:
         print('No Graph Docs found (Web Search only).')
@@ -1041,10 +1074,10 @@ def execute_graph_rag(
             + '\n\n'
         )
         """
-        multiplying a string ("=" * 20) repeats it.
-        So, that one line of code injects this exact block of text into your prompt:
+        Multiplying a string ("=" * 20) repeats it, injecting this exact
+        block into the prompt:
         ====================
-        EXTERNAL WEB SEARCH RESULTS 
+        EXTERNAL WEB SEARCH RESULTS
         ====================
         """
         for doc in web_docs:
@@ -1055,7 +1088,8 @@ def execute_graph_rag(
             summary_report += f'Content: {doc.page_content}\n\n'
 
     # B. Merge Document Lists
-    # If both are empty, the returned list will be blank and execute-full_search will fallback to non-Graph docs list!
+    # If both are empty, the returned list is blank and execute-full_search
+    # will fallback to the non-Graph docs list!
     final_docs_list = summaries_list + web_docs
     return summary_report, final_docs_list
 
@@ -1064,7 +1098,8 @@ def map_graph_entities_to_filtered_docs(
     combined_docs: list[Document], graph_entities_map: dict
 ) -> list[Document]:
     """
-    Maps graph entities to the filtered docs, by assigning the graph entities to the metadata of the corresponding Document object.
+    Map graph entities to the filtered docs by assigning them to the metadata
+    of the matching Document object.
     """
     print('\n\nMapping graph entities to filtered docs\n\n')
     for doc in combined_docs:
@@ -1076,7 +1111,7 @@ def map_graph_entities_to_filtered_docs(
                 doc.metadata['unique_id']
             ]
         else:
-            # It is a Web Doc OR a Local Doc with no graph data -> Set empty dict
+            # Web Doc or local doc without graph data: set an empty dict.
             doc.metadata['entities_and_relationships'] = {}
     return combined_docs
 
@@ -1089,13 +1124,13 @@ def rerank_results_ml(
 ) -> list[Document]:
     print('\n\nReranking Invoked\n\n')
 
-    # 1. Safety Check: Don't crash if search returned nothing
+    # Safety check: don't crash if search returned nothing.
     if not documents:
         print('No documents to rerank.')
         return []
 
     try:
-        read_return = config_manager.read_config(
+        config = config_manager.read_config(
             [
                 'use_embedding_model_for_reranking',
                 'selected_embedding_model',
@@ -1106,16 +1141,15 @@ def rerank_results_ml(
         )
 
         use_embedding_model_for_reranking = (
-            str(read_return['use_embedding_model_for_reranking']).lower()
-            == 'true'
+            str(config['use_embedding_model_for_reranking']).lower() == 'true'
         )
-        selected_embedding_model = str(read_return['selected_embedding_model'])
-        selected_reranker_model = str(read_return['selected_reranker_model'])
-        reranker_torch_device = str(read_return['reranker_torch_device'])
-        embedding_torch_device = str(read_return['embedding_torch_device'])
+        selected_embedding_model = str(config['selected_embedding_model'])
+        selected_reranker_model = str(config['selected_reranker_model'])
+        reranker_torch_device = str(config['reranker_torch_device'])
+        embedding_torch_device = str(config['embedding_torch_device'])
     except Exception as e:
-        print(f'Could not read reranker config, using defaults. Error: {e}')
-        # FALLBACKS defined here so the code doesn't crash later
+        print(f'Error reading reranker config, using defaults: {e}')
+        # Fallbacks keep the code from crashing later.
         use_embedding_model_for_reranking = True
         selected_embedding_model = 'all-MiniLM-L6-v2'
         selected_reranker_model = 'all-MiniLM-L6-v2'
@@ -1128,7 +1162,6 @@ def rerank_results_ml(
 
     print(f'\n\nSelected model for re-ranking: {selected_reranker_model}\n\n')
 
-    model = None
     try:
         model = SentenceTransformer(
             selected_reranker_model,
@@ -1136,38 +1169,36 @@ def rerank_results_ml(
             device=reranker_torch_device,
         )
 
-        ## Bi-Encoder Logic (do NOT use cross-encoder Re-Ranking models here, stick to embedding models only for now!)
+        # Bi-Encoder logic. Do NOT use cross-encoder re-ranking models here;
+        # stick to embedding models only for now!
         query_embedding = model.encode(query, convert_to_tensor=True)
         doc_contents = [doc.page_content for doc in documents]
         doc_embeddings = model.encode(doc_contents, convert_to_tensor=True)
 
         cosine_scores = util.pytorch_cos_sim(query_embedding, doc_embeddings)[0]
 
-        ## Attach score to metadata and sort
-
-        # We zip the documents with their scores, as opposed to enumerate `list(enumerate(cosine_scores))`,
-        # which would pair each score with an index (0, 1, 2, etc.), which is not what we want!
+        # Attach score to metadata and sort.
+        # Zip documents with their scores; enumerate would pair each score
+        # with an index instead, which is not what we want!
         doc_score_pairs = list(zip(documents, cosine_scores))
 
-        # Sort by score descending (sort paired items)
+        # Sort by score descending (sort paired items).
         doc_score_pairs.sort(key=lambda x: x[1], reverse=True)
 
-        # Slice top_n
         top_pairs = doc_score_pairs[:top_n]
 
-        # Update metadata with scores (zip version is extensible and allows additions as below:)
+        # Update metadata with scores.
         for doc, score in top_pairs:
             doc.metadata['relevance_score'] = float(score)
 
-        # Extract just the docs
-        top_docs = [doc for doc, score in top_pairs]
+        # Drop the scores, keeping just the docs.
+        top_docs = [doc for doc, _ in top_pairs]
 
         if ascending_relevance_sort:
-            # "Lost in the Middle" Optimization (Reverse list)
-            # This puts the highest score LAST (closest to the LLM generation prompt)
+            # "Lost in the Middle" optimization: highest score last, closest
+            # to the LLM generation prompt. top_docs[::-1] reverses the list;
+            # .reverse() would return None and mutate in place.
             return top_docs[::-1]
-            # Slice to reverse the list, as `.reverse()` would return None since it
-            # creates an inplace change on the original list without returning anything!
         else:
             return top_docs
 
@@ -1175,24 +1206,20 @@ def rerank_results_ml(
         print(f'Reranking failed: {e}')
         return documents[:top_n]
 
-    # finally:
-    #     # if model is not None:
-    #     #     del model
-    #     if torch.cuda.is_available():
-    #         torch.cuda.empty_cache()
-    #     gc.collect()
-
 
 def combine_and_deduplicate_search_results(
     whoosh_results: list[dict], vector_results: list[Document]
 ) -> tuple[list[Document], dict]:
     """
-    Combines whoosh and vector results into a single list of Document objects, while building a dictionary of graph entities.
-    A unique ID is assigned to the metadata of each Document object, which is also used as a key in the graph_entities_map to
-    map graph 'entities_and_relationships' to the corresponding Document object.
-    We keep the graph entities separate like this so as to keep the Document object itself lightweight, as it may be appended as
-    RAG context to the user prompt. These entities are only needed to extract summaries from the GraphDB IF GraphRAG is enabled,
-    and including them in the Document object would serve no purpose except to bloat the RAG context unnecessarily.
+    Combine whoosh and vector results into one list of Documents while
+    building a graph-entities map. Each Document gets a unique ID in its
+    metadata, also used as the map key, to map 'entities_and_relationships'
+    back to it.
+
+    Graph entities are kept separate to keep the Document lightweight, since
+    it may be appended to the user prompt as RAG context. The entities are
+    only needed for GraphDB summaries when GraphRAG is enabled; embedding
+    them would just bloat the RAG context.
     """
     print('\n\nCombining whoosh and vector results\n\n')
 
@@ -1217,8 +1244,9 @@ def combine_and_deduplicate_search_results(
             'entities_and_relationships'
         ]
 
-    # Add the vector results to the combined results - Unfortunately can't do in a single elegant line as we're also deciding whether to include graph entities or not!
-    # combined_results.extend(vector_results)   # To keep this unchanged, we'd have to re-search the vectorDB to include or exclude graph entities, which is way worse!
+    # Add the vector results. We can't just extend here: doing so
+    # would require re-searching the vectorDB to include or
+    # exclude graph entities, which is far worse.
     for doc in vector_results:
         temp_unique_id = str(uuid.uuid4())
         combined_results.append(
@@ -1236,7 +1264,7 @@ def combine_and_deduplicate_search_results(
             'entities_and_relationships'
         ]
 
-    # Filter out any duplicate documents based on page_content
+    # Filter out duplicate documents by page_content.
     try:
         seen = {}
         unique_results = []
@@ -1248,18 +1276,17 @@ def combine_and_deduplicate_search_results(
         combined_results = unique_results
     except Exception as e:
         print(
-            f'Could not filter out duplicate documents in method combine-and_deduplicate_search_results. Returning all results. Encountered error: {e}'
+            f'Error filtering duplicate documents, returning all results: {e}'
         )
 
     return combined_results, graph_entities_map
 
 
 def search_whoosh_index(query: str) -> list[dict]:
-
     print('Searching Whoosh Index')
 
     try:
-        read_return = config_manager.read_config(
+        config = config_manager.read_config(
             [
                 'fetch_top_k_results_from_whoosh',
                 'whoosh_search_weighting',
@@ -1267,32 +1294,34 @@ def search_whoosh_index(query: str) -> list[dict]:
             ]
         )
         fetch_top_k_results_from_whoosh = int(
-            read_return['fetch_top_k_results_from_whoosh']
+            config['fetch_top_k_results_from_whoosh']
         )
-        whoosh_search_weighting = read_return['whoosh_search_weighting']
+        whoosh_search_weighting = config['whoosh_search_weighting']
+        # As with semantic search, higher scores are better, but Whoosh uses
+        # a different range.
         min_lexical_similarity_threshold = float(
-            read_return['min_lexical_similarity_threshold']
-        )  # Like semantic search with ChromaDB, higher scores indicate better matches but the range with Whoosh is different!
-    except Exception as e:
-        raise Exception(
-            f'Missing whoosh config in config.json for method search-whoosh_index. Error: {e}'
+            config['min_lexical_similarity_threshold']
         )
+    except Exception as e:
+        raise RuntimeError(f'Error reading Whoosh config: {e}') from e
 
     try:
         whoosh_index_folder = rag_support_module.determine_whoosh_index_folder()
     except Exception as e:
-        raise Exception(f'Failed to determine Whoosh Index Folder: {e}')
+        raise RuntimeError(f'Error determining Whoosh index folder: {e}') from e
 
     try:
         ix = rag_support_module.get_whoosh_index_object_for_folder(
             whoosh_index_folder
         )
     except Exception as e:
-        raise Exception(f'Failed to get Whoosh Index Object: {e}')
+        raise RuntimeError(f'Error getting Whoosh index object: {e}') from e
 
-    whoosh_weighting = scoring.BM25F()  # Rough ranges: 0.0: No Match; 1-2: Weak Match; 3-5: Moderate Match; 6+: Strong Match
+    # Rough BM25F ranges: 0.0 no match; 1-2 weak; 3-5 moderate; 6+ strong.
+    whoosh_weighting = scoring.BM25F()
     if whoosh_search_weighting == 'TF-IDF':
-        whoosh_weighting = scoring.TF_IDF()  # Rough ranges: 0.0: No Match; 1-4: Weak Match; 5-10: Moderate Match; 10+: Strong Match
+        # TF-IDF ranges: 0.0 no match; 1-4 weak; 5-10 moderate; 10+ strong.
+        whoosh_weighting = scoring.TF_IDF()
 
     try:
         with ix.searcher(weighting=whoosh_weighting) as searcher:
@@ -1322,13 +1351,16 @@ def search_whoosh_index(query: str) -> list[dict]:
                 if result.score >= min_lexical_similarity_threshold
             ]
             print(
-                f'Whoosh Results:Number of results after filtering by score threshold {min_lexical_similarity_threshold}: {len(filtered_results)}'
+                'Whoosh Results: Number of results after filtering by score '
+                f'threshold {min_lexical_similarity_threshold}: '
+                f'{len(filtered_results)}'
             )
 
-            # If no results, let's try a more lenient search:
-            if len(filtered_results) == 0:
+            # If no results, try a more lenient search:
+            if not filtered_results:
                 print(
-                    'No lexical results found after filtering by score threshold, trying a more lenient search...'
+                    'No lexical results found after filtering by score '
+                    'threshold, trying a more lenient search...'
                 )
                 terms = [
                     Term('content', word) for word in query.lower().split()
@@ -1338,7 +1370,8 @@ def search_whoosh_index(query: str) -> list[dict]:
                     or_query, limit=fetch_top_k_results_from_whoosh
                 )
                 print(
-                    f'number of results after very lenient search: {len(lenient_results)}'
+                    'Number of results after very lenient search: '
+                    f'{len(lenient_results)}'
                 )
 
                 filtered_results = [
@@ -1356,15 +1389,15 @@ def search_whoosh_index(query: str) -> list[dict]:
                     if result.score >= min_lexical_similarity_threshold
                 ]
                 print(
-                    f'Whoosh Results: Number of results after filtering by score threshold {min_lexical_similarity_threshold} in very lenient search: {len(filtered_results)}'
+                    'Whoosh Results: Number of results after filtering by '
+                    f'score threshold {min_lexical_similarity_threshold} '
+                    f'in very lenient search: {len(filtered_results)}'
                 )
 
             return filtered_results
 
-            # return [{'content': result['content'], 'source': result['source'], 'page_number': result['page_number']} for result in results]
-
     except Exception as e:
-        print(f'Failed to search Whoosh Index: {e}')
+        print(f'Error searching Whoosh index: {e}')
         return []
 
 
@@ -1391,7 +1424,8 @@ def search_vector_db(
     )
 
     print(
-        f'Searching Knowledge Domain: {path_to_knowledge_domain} with embedding function: {embedding_function}'
+        f'Searching Knowledge Domain: {path_to_knowledge_domain} with '
+        f'embedding function: {embedding_function}'
     )
 
     # Load Embedding Model
@@ -1401,9 +1435,7 @@ def search_vector_db(
             embedding_function, trust_remote_code=True, device=torch_device
         )
     except Exception as e:
-        print(
-            f'Could not load embedding model for searching the vector database: {e}'
-        )
+        print(f'Error loading embedding model for vector search: {e}')
 
     try:
         # Initialize Chroma Client and collection
@@ -1411,20 +1443,28 @@ def search_vector_db(
             path=str(vector_db_path),
             settings=chromadb.Settings(allow_reset=True),
         )
+        # ChromaDB defaults to L2 distance (lower is better); we want cosine
+        # distance (higher is better).
         collection = chroma_client.get_or_create_collection(
             name='knowledge_domain', metadata={'hnsw:space': 'cosine'}
-        )  # By default, ChromaDB returns the L2 distance (lower is better), but we want cosine distance (higher is better)
+        )
 
         query_embedding = embedding_model.encode(user_query)
 
-        # Perform the semantic search - 'results' is a dictionary with keys 'documents', 'metadatas', 'distances', whose values are lists of length = fetch_top_k_results_from_vectordb
+        # 'results' is a dict with keys 'documents', 'metadatas',
+        # 'distances', each holding a list of length
+        # `fetch_top_k_results_from_vectordb`. Embeddings are NumPy arrays,
+        # so convert them to lists of lists; top-k means the top of the
+        # matched set, regardless of actual similarity score!
         results = collection.query(
-            query_embeddings=query_embedding.tolist(),  # Convert embeddings from NumPy arrays to list of lists
-            n_results=fetch_top_k_results_from_vectordb,  # top-k here implies the top from the matched set, regardless of the actual similarity score!
+            query_embeddings=query_embedding.tolist(),
+            n_results=fetch_top_k_results_from_vectordb,
             include=['documents', 'metadatas', 'distances'],
         )
 
-        # Format similar to LangChain's Output so as to maintain consistency
+        # Format like LangChain's output for consistency. ChromaDB scores
+        # range from -1 (perfect dissimilarity) to 1 (perfect similarity),
+        # with 0.0 meaning no similarity. zip() pairs the parallel lists.
         docs_list_with_cosine_distance = [
             (Document(page_content=doc, metadata=metadata), distance)
             for doc, metadata, distance in zip(
@@ -1432,41 +1472,38 @@ def search_vector_db(
                 results['metadatas'][0],
                 results['distances'][0],
             )
-            if distance
-            >= min_semantic_similarity_threshold  # ChromaDB's score ranges from -1 (perfect dissimilarity) to 1 (perfect similarity), with 0.0 meaning no similarity.
-        ]  # The zip() function combines multiple iterables (lists, tuples, etc.) element by element and helps iterate over multiple lists simultaneously
+            if distance >= min_semantic_similarity_threshold
+        ]
 
         print(
-            f'Result of Semantic Search: Found {len(docs_list_with_cosine_distance)} documents of {len(results["documents"][0])} with a minimum semantic similarity threshold of {min_semantic_similarity_threshold}'
+            'Result of Semantic Search: Found '
+            f'{len(docs_list_with_cosine_distance)} documents of '
+            f'{len(results["documents"][0])} with a minimum semantic '
+            f'similarity threshold of {min_semantic_similarity_threshold}'
         )
         return docs_list_with_cosine_distance
     except Exception as e:
-        print(
-            f'Could not perform similarity_search to determine do_rag when attempting to setup_for_streaming_response: {e}'
-        )
+        print(f'Error performing similarity search: {e}')
         return []
-    # finally:
-    #     # if embedding_model is not None:
-    #     #     del embedding_model
-    #     if torch.cuda.is_available():
-    #         torch.cuda.empty_cache()
-    #     gc.collect()
 
 
 def search_searxng(
     user_query: str, category: str = 'general'
 ) -> list[Document]:
     """
-    Searches the web for information using SearXNG.
+    Search the web for information using SearXNG.
     """
     try:
         print('\n\nSearching Web via local SearXNG server...\n\n')
 
-        searxng_config = config_manager.read_config(
+        config = config_manager.read_config(
             ['assign_host_port_to_searxng_server']
         )
 
-        url = f'http://localhost:{searxng_config["assign_host_port_to_searxng_server"]}/search'
+        url = (
+            'http://localhost:'
+            f'{config["assign_host_port_to_searxng_server"]}/search'
+        )
 
         params = {
             'q': user_query,
@@ -1487,15 +1524,17 @@ def search_searxng(
                 snippet = res.get('content', '')
 
                 if snippet:
-                    # Create Document object - Does NOT contain unique_id and page_number, the latter for obvious reasons &
-                    # the lack of the former is handled by map-graph_entities_to_filtered_docs() later.
+                    # This Document has no unique_id or page_number (the
+                    # latter for obvious reasons); the missing former is
+                    # handled by map-graph_entities_to_filtered_docs() later.
                     doc = Document(
                         page_content=snippet,
                         metadata={
                             'source_link': res['url'],
                             'source': res['engine'],
                             'title': res['title'],  # instead of 'page_number'
-                            'score': 0.0,  # Placeholder - instead of 'unique_id'
+                            # Placeholder instead of 'unique_id'.
+                            'score': 0.0,
                         },
                     )
                     documents.append(doc)
@@ -1506,7 +1545,7 @@ def search_searxng(
         return documents
 
     except Exception as e:
-        print(f'Could not search SearXNG: {e}')
+        print(f'Error searching SearXNG: {e}')
         return []
 
 
@@ -1559,7 +1598,7 @@ def _fetch_webpage_fallback(
         text_source = main_content if main_content else soup.body
 
         if not text_source:
-            raise Exception('Could not parse content with bs4.')
+            raise RuntimeError('Could not parse content with bs4.')
 
         text = text_source.get_text(separator='\n', strip=True)
         lines = [line.strip() for line in text.splitlines if line.strip()]
@@ -1568,16 +1607,20 @@ def _fetch_webpage_fallback(
         if len(text) > max_chars:
             text = (
                 text[:max_chars]
-                + f'\n\n[Content truncated to top {max_chars} from total {len(text)} chars.]'
+                + '\n\n[Content truncated to top '
+                + f'{max_chars} from total {len(text)} chars.]'
             )
 
         print(
-            f'\n\nSuccessfully extracted main content from URL using backup method (BS4): {url}\n\n{text}\n\n'
+            '\n\nSuccessfully extracted main content from URL using backup '
+            f'method (BS4): {url}\n\n{text}\n\n'
         )
 
         return {
             'success': True,
-            'message': f'Successfully extracted main content from URL: {url}\n\n{text}',
+            'message': (
+                f'Successfully extracted main content from URL: {url}\n\n{text}'
+            ),
             'content': text,
             'url': url,
         }
@@ -1585,12 +1628,15 @@ def _fetch_webpage_fallback(
     except Exception as e:
         return {
             'success': False,
-            'message': f'Error processing URL: {url}. Extraction via trafilatura and backup bs4 failed. Error: {str(e)}',
+            'message': (
+                f'Error processing URL: {url}. Extraction via trafilatura '
+                f'and backup bs4 failed: {e}'
+            ),
         }
 
 
-def _get_robots_parser_protego(url: str, timeout: int = 10) -> bool:
-    """Checks robots.txt for a given url"""
+def _get_robots_parser_protego(url: str, timeout: int = 10) -> Protego | None:
+    """Check robots.txt for a given URL."""
     parsed = urlparse(url)
     robots_url = f'{parsed.scheme}://{parsed.netloc}/robots.txt'
 
@@ -1605,21 +1651,21 @@ def _get_robots_parser_protego(url: str, timeout: int = 10) -> bool:
 
 def fetch_webpage(url: str, **kwargs) -> dict:
     """
-    Fetches and extracts the main content from a webpage.
-    Respects robots.txt before fetching
+    Fetch and extract the main content from a webpage.
+    Respects robots.txt before fetching.
     """
 
     # 0. Read config
-    config_read = config_manager.read_config(
+    config = config_manager.read_config(
         ['respect_robots', 'max_url_context_chars', 'fetch_url_timeout_seconds']
     )
-    timeout = config_read['fetch_url_timeout_seconds']
-    max_chars = int(config_read['max_url_context_chars'])
+    timeout = config['fetch_url_timeout_seconds']
+    max_chars = int(config['max_url_context_chars'])
 
     # 1. Check robots.txt first
     user_agent = 'Privion-LE-Research-Bot/1.0'
 
-    if config_read['respect_robots']:
+    if config['respect_robots']:
         parser = _get_robots_parser_protego(url, timeout)
 
         if parser and not parser.can_fetch(user_agent, url):
@@ -1635,7 +1681,7 @@ def fetch_webpage(url: str, **kwargs) -> dict:
     try:
         downloaded = trafilatura.fetch_url(url)
         if not downloaded:
-            raise Exception(f'Could not download page content.')
+            raise RuntimeError('Could not download page content.')
 
         text = trafilatura.extract(
             downloaded,
@@ -1646,22 +1692,26 @@ def fetch_webpage(url: str, **kwargs) -> dict:
         )
 
         if not text:
-            raise Exception(f'No meaningful content found.')
+            raise RuntimeError('No meaningful content found.')
 
         # Truncate if too long
         if len(text) > max_chars:
             text = (
                 text[:max_chars]
-                + f'\n\n[Content truncated to top {max_chars} from total {len(text)} chars.]'
+                + '\n\n[Content truncated to top '
+                + f'{max_chars} from total {len(text)} chars.]'
             )
 
         print(
-            f'\n\nSuccessfully extracted main content from URL using Trafilatura: {url}\n\n{text}\n\n'
+            '\n\nSuccessfully extracted main content from URL using '
+            f'Trafilatura: {url}\n\n{text}\n\n'
         )
 
         return {
             'success': True,
-            'message': f'Successfully extracted main content from URL: {url}\n\n{text}',
+            'message': (
+                f'Successfully extracted main content from URL: {url}\n\n{text}'
+            ),
             'content': text,
             'url': url,
         }
@@ -1674,7 +1724,7 @@ def fetch_webpage(url: str, **kwargs) -> dict:
     except requests.exceptions.RequestException as e:
         return {
             'success': False,
-            'message': f'Failed to fetch URL: {url}. Error: {str(e)}',
+            'message': f'Failed to fetch URL: {url}. Error: {e}',
         }
     except Exception:
         return _fetch_webpage_fallback(url, user_agent, max_chars, timeout)
@@ -1686,7 +1736,7 @@ def legacy_execute_search_tools_on_query(
     llm_set_config: dict,
     filter_top_k_results_by_reranking: int,
     fetch_top_k_results_from_vectordb: int,
-) -> tuple[list[Document], bool]:
+) -> tuple[list[Document], bool, str | None]:
     print('Searching knowledge base')
 
     if not llm_set_config.get('do_rag', True) and not llm_set_config.get(
@@ -1702,36 +1752,31 @@ def legacy_execute_search_tools_on_query(
             embedding_function,
             int(fetch_top_k_results_from_vectordb),
         )
-        filtered_docs = [
-            doc for doc, score in docs_list_with_cosine_distance
-        ]  # the `doc, score` is crucial, as it ensure we select only the Document object, and not a tuple comprising of both the Document object and a float score!
+        # `doc, _` selects only the Document, not the (Document, score)
+        # tuple.
+        filtered_docs = [doc for doc, _ in docs_list_with_cosine_distance]
     except Exception as e:
-        print(
-            f'Could not perform vector search to determine do_rag when attempting to search-knowledge-base: {e}'
-        )
+        print(f'Error performing vector search: {e}')
 
     whoosh_results = []
     try:
         whoosh_results = search_whoosh_index(user_query)
     except Exception as e:
-        print(
-            f'Could not perform whoosh search to determine do_rag when attempting to search-knowledge-base: {e}'
-        )
+        print(f'Error performing whoosh search: {e}')
 
     combined_docs = []
     try:
+        # Combine the whoosh and vector results.
         combined_docs, graph_entities_map = (
             combine_and_deduplicate_search_results(
                 whoosh_results, filtered_docs
             )
-        )  # Combine the whoosh and vector results
-    except Exception as e:
-        print(
-            f'Could not combine and deduplicate search results, skipping. Encountered error: {e}'
         )
+    except Exception as e:
+        print(f'Error combining and deduplicating results: {e}')
         combined_docs = filtered_docs
 
-    if not combined_docs:  # i.e. if blank
+    if not combined_docs:
         print('No documents for citations, returning...')
         return [], False, None
 
@@ -1740,9 +1785,7 @@ def legacy_execute_search_tools_on_query(
             user_query, combined_docs, top_n=filter_top_k_results_by_reranking
         )
     except Exception as e:
-        print(
-            f'Could not rerank search results, skipping. Encountered error: {e}'
-        )
+        print(f'Error reranking search results: {e}')
         docs = combined_docs
 
     perform_graph_rag = llm_set_config.get('perform_graph_rag', False)
@@ -1751,11 +1794,12 @@ def legacy_execute_search_tools_on_query(
     ]
 
     graph_rag_context = None
+    # All conditions must be met for GraphRAG to be performed.
     if (
         perform_graph_rag
         and llm_set_config.get('do_rag', True)
         and enable_graph_rag
-    ):  # All conditions must be met for GraphRAG to be performed!
+    ):
         try:
             docs_with_graph_entities = map_graph_entities_to_filtered_docs(
                 docs, graph_entities_map
@@ -1770,17 +1814,17 @@ def legacy_execute_search_tools_on_query(
                     graph_rag_context,
                 )
         except Exception as e:
-            print(f'Could not execute graph RAG: {e}')
+            print(f'Error executing graph RAG: {e}')
     else:
-        config_manager.safe_write_config(
-            {'perform_graph_rag': False}
-        )  # In-case the LLM elected to use GraphRAG but the user has explicitly disabled it, we need to set perform-graph_rag to False to avoid any issues downstream!
+        # If the LLM elected to use GraphRAG but the user has disabled it,
+        # set perform_graph_rag to False to avoid downstream issues.
+        config_manager.safe_write_config({'perform_graph_rag': False})
 
     return docs, llm_set_config.get('do_rag', True), graph_rag_context
 
 
 def execute_full_search(
-    query: str, category: str, stream_session_id: str = None
+    query: str, category: str, stream_session_id: str | None = None
 ) -> dict:
     print('Executing full search')
 
@@ -1796,9 +1840,7 @@ def execute_full_search(
             ]
         )
     except Exception as e:
-        raise Exception(
-            f'Could not read rag config in method execute-full_search: {e}'
-        )
+        raise RuntimeError(f'Error reading RAG config: {e}') from e
 
     if rag_config['force_disable_rag']:
         print('Force disable rag is True, returning...')
@@ -1817,34 +1859,29 @@ def execute_full_search(
             rag_config['selected_embedding_model'],
             int(rag_config['fetch_top_k_results_from_vectordb']),
         )
-        filtered_docs = [
-            doc for doc, score in docs_list_with_cosine_distance
-        ]  # the `doc, score` is crucial, as it ensure we select only the Document object, and not a tuple comprising of both the Document object and a float score!
+        # `doc, _` selects only the Document, not the (Document, score)
+        # tuple.
+        filtered_docs = [doc for doc, _ in docs_list_with_cosine_distance]
     except Exception as e:
-        print(
-            f'Could not perform vector search to determine do_rag when attempting to search-knowledge-base: {e}'
-        )
+        print(f'Error performing vector search: {e}')
 
     whoosh_results = []
     try:
         whoosh_results = search_whoosh_index(query)
     except Exception as e:
-        print(
-            f'Could not perform whoosh search to determine do_rag when attempting to search-knowledge-base: {e}'
-        )
+        print(f'Error performing whoosh search: {e}')
 
     combined_docs = []
     graph_entities_map = {}
     try:
+        # Combine the whoosh and vector results.
         combined_docs, graph_entities_map = (
             combine_and_deduplicate_search_results(
                 whoosh_results, filtered_docs
             )
-        )  # Combine the whoosh and vector results
-    except Exception as e:
-        print(
-            f'Could not combine and deduplicate search results, skipping. Encountered error: {e}'
         )
+    except Exception as e:
+        print(f'Error combining and deduplicating results: {e}')
         combined_docs = filtered_docs
 
     web_docs = []
@@ -1854,14 +1891,15 @@ def execute_full_search(
             web_docs = search_searxng(query, category)
             print(f'Web search returned {len(web_docs)} documents')
         except Exception as e:
-            print(f'Could not perform web search: {e}')
+            print(f'Error performing web search: {e}')
 
-    # We merge AFTER Document-RAG deduplication so we don't break existing GraphRAG logic, but BEFORE reranking so the AI can choose the best content.
+    # Merge AFTER Document-RAG deduplication so we don't break GraphRAG
+    # logic, but BEFORE reranking so the AI can choose the best content.
     if web_docs:
         combined_docs.extend(web_docs)
 
     # --- Safety Check ---
-    if not combined_docs:  # i.e. if blank
+    if not combined_docs:
         print('No documents for citations, returning...')
         return {
             'success': False,
@@ -1879,9 +1917,7 @@ def execute_full_search(
             top_n=int(rag_config['filter_top_k_results_by_reranking']),
         )
     except Exception as e:
-        print(
-            f'Could not rerank search results, skipping. Encountered error: {e}'
-        )
+        print(f'Error reranking search results: {e}')
         docs = combined_docs
 
     if rag_config['enable_graph_rag']:
@@ -1893,9 +1929,8 @@ def execute_full_search(
                 query, docs_with_graph_entities
             )
 
-            if (
-                len(summaries_list) > 0 and len(graph_rag_context) > 0
-            ):  # GraphRAG results actually exist!
+            # GraphRAG results actually exist!
+            if len(summaries_list) > 0 and len(graph_rag_context) > 0:
                 persist_rag_context(stream_session_id, summaries_list)
                 return {
                     'success': True,
@@ -1906,7 +1941,7 @@ def execute_full_search(
                 }
 
         except Exception as e:
-            print(f'Could not execute graph RAG: {e}')
+            print(f'Error executing graph RAG: {e}')
 
     else:
         persist_rag_context(stream_session_id, docs)
