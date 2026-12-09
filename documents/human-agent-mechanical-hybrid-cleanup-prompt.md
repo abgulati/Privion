@@ -24,29 +24,25 @@ public symbols, alter API routes, config keys, or env vars, or "improve"
 anything beyond the goals below. If applying a goal would change runtime
 behavior, skip it and note it in your report.
 
-## Workflow: Atomic, Review-Gated Edits (Collaborative)
-This is a collaborative process, not a delegate-and-walk-away task. Work in
-small, reviewable batches and STOP for my review after each one.
+## Workflow: Autonomous Execution, Atomic Edits
+Understand the task from the context and reference commits above, then work
+**autonomously** through the entire provided Scope until all cleanup and
+verification checks are complete.
+- **Do NOT pause for approval** between batches or propose a plan and wait for
+  sign-off — proceed directly to completion.
+- **Keep individual edit calls small**: edit one large method or a handful of
+  small related functions per tool call (never attempt to rewrite an entire
+  large file in a single edit call).
+- **Do NOT run any mutating Git commands** (`git add`, `git commit`, `git push`,
+  `git checkout`, `git reset`, etc.). Leave all changes in the working tree for
+  me to review and commit.
 
-- **Batch size**: edit ONE large method, OR a handful of small related
-  functions, per batch. Never attempt to clean an entire file — or a large
-  chunk of it — in a single pass.
-- **Stop and report after every batch**: show me the diff for that batch and
-  wait for my review/approval before continuing. Do not proceed to the next
-  batch until I've reviewed it.
-- **Large files** (thousands of LoC — e.g. `app.py`, `hf_waitress.py`,
-  `chat.js`): expect multiple review passes. First propose a batch plan
-  (the file split into logical units by method or section), get my sign-off,
-  then work through the batches one at a time.
-- **Smaller files** (e.g. `rag_support.py`, `butler.py`): can usually be done
-  in a few passes, but still stop between batches for review.
-- **Never** make sweeping, file-wide changes in one go. If a change feels too
-  big to review comfortably, split it.
-
-## Step 0 — Mechanical Pass (do this first, before any manual edits)
-1. Python files in scope: `ruff format web_app\rag-core.py` & 
-`ruff check --fix rag-core.py`
-
+## Step 0 — Mechanical Pass & Baseline (do this first, before any manual edits)
+1. Python files in scope: run `ruff format <files>`, then `ruff check <files>`
+   (read-only, no `--fix`) to get the baseline list of `F401`/`F841`/`E501`
+   findings.
+2. JS files in scope (run from `web_app/`): run `npx prettier --write <files>`,
+   then `npm run lint:js` (read-only) to get the baseline ESLint findings.
 
 ## Cleanup Goals (judgment work, applied after Step 0)
 
@@ -54,8 +50,8 @@ small, reviewable batches and STOP for my review after each one.
 - Keep the knowledge, trim the verbosity: shorten wordy comments, never delete
   substance.
 - Long inline `#` / `//` comments that can't fit the line → convert to block
-  comments: `"""..."""` in Python, `/* ... */` in JS, placed above (or below)
-  the code they describe. `"""` blocks are also acceptable as mid-function
+  comments: `'''...'''` in Python, `/* ... */` in JS, placed above (or below)
+  the code they describe. `'''` blocks are also acceptable as mid-function
   block comments, matching existing style.
 - Trailing comments on `def` lines (e.g., return-type notes) → move into a
   short docstring as the first statement of the function body.
@@ -115,6 +111,9 @@ Additionally:
 - Rename noisy locals to concise ones (`read_return` → `config`).
 - Remove redundant `str()` casts and redundant `.exists()` checks before
   `mkdir(exist_ok=True)`.
+- Remove unused imports flagged by `ruff check` (`F401`) when unambiguously
+  unused (skip `try/except ImportError` availability checks or intentional
+  re-exports, and note them in the report).
 - Remove clearly-dead unused local variables in JS (per ESLint `no-unused-vars`
   findings) only when removal is unambiguously safe.
 
@@ -127,30 +126,31 @@ Additionally:
 ## Hard Constraints
 - No behavior, logic, or control-flow changes.
 - No renaming of functions, classes, routes, config keys, or env vars.
-- No adding or removing imports, **except** stdlib `typing` / `collections.abc`
-  imports needed for Goal 3 ... (import cleanup is handled separately — 
-  `ruff check` F401 findings are for the user's manual queue, not yours).
+- Do not add new imports, **except** stdlib `typing` / `collections.abc`
+  imports needed for Goal 3. Unused imports flagged by `ruff check` (`F401`)
+  may be removed per Goal 4.
 - Type hints may be added/corrected per Goal 3, but must not introduce new
-  non-`typing` imports or references to optional packages.
+  non-`typing`/`collections.abc` imports or references to optional packages.
 - Preserve all TODOs and the substance of all comments.
 - Do not fight the formatters: your manual edits must stay within the
   formatter's rules (~80 char lines, configured quote style). If in doubt,
   re-run the formatter on the file after editing.
 - Do not touch files outside the provided scope.
+- No Git commits, pushes, or staging.
 
 ## Verification (all must pass before reporting done)
 - `ruff format --check <python files>` — clean
-- `ruff check <python files>` — no new findings vs. baseline (pre-existing
-  F401s are expected and out of scope)
+- `ruff check <python files>` — clean (or only intentionally skipped items
+  noted in the report)
 - `npx prettier --check <js files>` — clean
 - `node --check <js files>` — clean
 - `npm run lint:js` — report findings; fix only unambiguous in-scope
   `no-unused-vars`
-- Self-review the full diff: every hunk must be explainable as one of the
-  goals above. Flag anything you're unsure about rather than guessing.
+- Self-review `git diff`: every hunk must be explainable as one of the goals
+  above. Flag anything you're unsure about rather than guessing.
 
 ## Scope
-LARS-Enterprise\web_app\rag_core.py
+[TO BE PROVIDED — module/method level]
 
 ## Report
 When done, list:
@@ -158,5 +158,6 @@ When done, list:
 2. Which goals were applied per file.
 3. Error-handler misuses found and fixed.
 4. Type hints added/corrected.
-5. Linter findings left for the user (unused imports, ESLint items).
+5. Linter findings intentionally skipped or left for my (user) review (e.g., guarded
+   availability imports, ESLint items).
 6. Any spots you skipped because a goal would have changed behavior.
