@@ -2,9 +2,8 @@ import json
 import socket
 import struct
 import time
-from contextlib import closing  # used to close the socket automatically
+from contextlib import closing
 from pathlib import Path
-from typing import Optional
 
 from aiowebostv.webos_client import WebOsClient
 
@@ -48,8 +47,6 @@ def get_default_local_ip() -> str:
     - socket.AF_INET is the address family for IPv4.
     - socket.SOCK_DGRAM is the socket type for UDP.
 
-    Args:
-        None
     Returns:
         The default local IP address of the machine.
     """
@@ -108,8 +105,7 @@ def _ssdp_msearch(
         timeout: The timeout in seconds.
         repeats: The number of times to send the SSDP M-SEARCH.
     Returns:
-        A list of tuples containing the IP address and headers
-        of the devices found, list of (responder_ip, headers).
+        A list of (responder_ip, headers) tuples for the devices found.
     """
     msg_tpl = (
         'M-SEARCH * HTTP/1.1\r\n'
@@ -153,11 +149,12 @@ def _ssdp_msearch(
 
 
 def discover_lg_webos_tv_ips(
-    local_ip: Optional[str] = None, timeout: float = 3.0
+    local_ip: str | None = None, timeout: float = 3.0
 ) -> list[str]:
     """
     Discover the IP addresses of LG WebOS TVs on the network.
     Args:
+        local_ip: The local IP address to bind for discovery.
         timeout: The timeout in seconds.
     Returns:
         A list of the IP addresses of the LG WebOS TVs.
@@ -182,8 +179,8 @@ def discover_lg_webos_tv_ips(
 
 
 def discover_webos_ip(
-    local_ip: Optional[str] = None, timeout: float = 6.0
-) -> Optional[str]:
+    local_ip: str | None = None, timeout: float = 6.0
+) -> str | None:
     """
     Discover the IP address of a LG WebOS TV on the network.
     Args:

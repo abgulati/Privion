@@ -3,7 +3,7 @@ from kasa.iot import IotBulb as KasaSmartBulb
 KASA_BULB_IP_ADDR = '192.168.0.164'
 
 
-async def kasa_connect():
+async def kasa_connect() -> KasaSmartBulb | dict:
     try:
         dev = KasaSmartBulb(KASA_BULB_IP_ADDR)
         await dev.update()
@@ -15,10 +15,9 @@ async def kasa_connect():
         }
 
 
-async def kasa_disconnect(dev):
+async def kasa_disconnect(dev: KasaSmartBulb) -> dict | None:
     try:
         await dev.protocol.close()
-        dev = None
     except Exception as e:
         return {
             'success': False,
@@ -26,7 +25,7 @@ async def kasa_disconnect(dev):
         }
 
 
-async def bulb_turn_on_handler():
+async def bulb_turn_on_handler() -> dict:
     try:
         dev = await kasa_connect()
         await dev.turn_on()
@@ -40,7 +39,7 @@ async def bulb_turn_on_handler():
         return {'success': False, 'message': f'Error turning on Kasa bulb: {e}'}
 
 
-async def bulb_turn_off_handler():
+async def bulb_turn_off_handler() -> dict:
     try:
         dev = await kasa_connect()
         await dev.turn_off()
@@ -57,7 +56,7 @@ async def bulb_turn_off_handler():
         }
 
 
-async def bulb_set_brightness_handler(brightness: int):
+async def bulb_set_brightness_handler(brightness: int) -> dict:
     try:
         dev = await kasa_connect()
         await dev.modules['Light'].set_brightness(brightness)
@@ -72,7 +71,7 @@ async def bulb_set_brightness_handler(brightness: int):
         }
 
 
-async def bulb_set_color_handler(hue: int, saturation: int, value: int):
+async def bulb_set_color_handler(hue: int, saturation: int, value: int) -> dict:
     try:
         dev = await kasa_connect()
         await dev.modules['Light'].set_hsv(hue, saturation, value)

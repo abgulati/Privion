@@ -156,13 +156,14 @@ async def get_govee_device():
     """
 
     try:
-        config = read_config(['govee_device_search_max_attempts'])
-        max_attempts = config.get('govee_device_search_max_attempts', 3)
+        max_attempts = read_config(['govee_device_search_max_attempts']).get(
+            'govee_device_search_max_attempts', 3
+        )
 
         for attempt in range(1, max_attempts + 1):
+            # `:=` assigns and checks dev in a single line (Python 3.8+),
+            # reducing nesting and boilerplate
             if dev := await get_first_govee_device():
-                # The `:=` operator is a Python 3.8+ feature that assigns and
-                # checks dev in a single line, reducing nesting and boilerplate
                 return dev
 
             print(
@@ -174,13 +175,13 @@ async def get_govee_device():
         else:
             # The `for...else` loop is a Pythonic construct that eliminates
             # the need for a manual loop counter and conditional check!
-            raise Exception('No Govee device found after multiple attempts.')
+            raise RuntimeError('No Govee device found after multiple attempts.')
 
     except Exception as e:
-        raise Exception(f'Error getting Govee device: {e}')
+        raise RuntimeError(f'Error getting Govee device: {e}') from e
 
 
-async def light_turn_on_handler():
+async def light_turn_on_handler() -> dict:
     try:
         dev = await get_govee_device()
         await dev.turn_on()
@@ -196,7 +197,7 @@ async def light_turn_on_handler():
         }
 
 
-async def light_turn_off_handler():
+async def light_turn_off_handler() -> dict:
     try:
         dev = await get_govee_device()
         await dev.turn_off()
@@ -212,7 +213,7 @@ async def light_turn_off_handler():
         }
 
 
-async def light_set_brightness_handler(brightness: int):
+async def light_set_brightness_handler(brightness: int) -> dict:
     try:
         dev = await get_govee_device()
         await dev.set_brightness(brightness)
@@ -225,7 +226,7 @@ async def light_set_brightness_handler(brightness: int):
         return {'success': False, 'message': f'Error setting brightness: {e}'}
 
 
-async def light_set_color_handler(red: int, green: int, blue: int):
+async def light_set_color_handler(red: int, green: int, blue: int) -> dict:
     try:
         dev = await get_govee_device()
         await dev.set_color(red, green, blue)
@@ -238,7 +239,7 @@ async def light_set_color_handler(red: int, green: int, blue: int):
         return {'success': False, 'message': f'Error setting color: {e}'}
 
 
-async def light_set_temperature_handler(temperature: int):
+async def light_set_temperature_handler(temperature: int) -> dict:
     try:
         dev = await get_govee_device()
         await dev.set_temperature(temperature)
@@ -251,7 +252,7 @@ async def light_set_temperature_handler(temperature: int):
         return {'success': False, 'message': f'Error setting temperature: {e}'}
 
 
-async def light_set_scene_handler(scene: str):
+async def light_set_scene_handler(scene: str) -> dict:
     try:
         dev = await get_govee_device()
         await dev.set_scene(scene)
@@ -260,6 +261,15 @@ async def light_set_scene_handler(scene: str):
     except Exception as e:
         return {'success': False, 'message': f'Error setting scene: {e}'}
 
+
+"""
+------------------------------------------------------------------------------
+NOTE: EVERYTHING BELOW THIS POINT IS A LEGACY COMMENTED-OUT CLI `main()` FOR
+LOCAL DEVICE TESTING. THE ACTIVE ENTRY POINTS ARE THE HANDLER FUNCTIONS ABOVE,
+INVOKED VIA butler.py. KEPT HERE FOR REFERENCE ONLY, AND MAY BE REMOVED IN THE
+FUTURE.
+------------------------------------------------------------------------------
+"""
 
 # async def main():
 #   parser = argparse.ArgumentParser(description="Local Govee light Controller")

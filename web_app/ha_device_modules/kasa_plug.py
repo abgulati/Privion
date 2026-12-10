@@ -1,10 +1,9 @@
-# from kasa import SmartPlug as KasaSmartPlug
 from kasa.iot import IotPlug as KasaSmartPlug
 
 KASA_PLUG_IP_ADDR = '192.168.0.68'
 
 
-async def kasa_connect():
+async def kasa_connect() -> KasaSmartPlug | dict:
     try:
         dev = KasaSmartPlug(KASA_PLUG_IP_ADDR)
         await dev.update()
@@ -16,10 +15,9 @@ async def kasa_connect():
         }
 
 
-async def kasa_disconnect(dev):
+async def kasa_disconnect(dev: KasaSmartPlug) -> dict | None:
     try:
         await dev.protocol.close()
-        dev = None
     except Exception as e:
         return {
             'success': False,
@@ -27,7 +25,7 @@ async def kasa_disconnect(dev):
         }
 
 
-async def plug_turn_on_handler():
+async def plug_turn_on_handler() -> dict:
     try:
         dev = await kasa_connect()
         await dev.turn_on()
@@ -41,7 +39,7 @@ async def plug_turn_on_handler():
         return {'success': False, 'message': f'Error turning on Kasa plug: {e}'}
 
 
-async def plug_turn_off_handler():
+async def plug_turn_off_handler() -> dict:
     try:
         dev = await kasa_connect()
         await dev.turn_off()
