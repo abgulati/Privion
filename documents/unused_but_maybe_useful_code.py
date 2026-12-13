@@ -6398,3 +6398,415 @@ def generate_openai_stream_chunks(user_queue: queue.Queue, chunk_id: str, create
     yield f"data: {json.dumps(final_chunk)}\n\n"
     yield "data: [DONE]\n\n"
 
+
+'''
+                                <div id="option13" class="d-none">
+                                    <!--Option 12 Content-->
+                                    <h5>Tool Caller Settings</h5>
+
+                                    <br>
+
+                                    <div class="form-group">
+                                        <input type="checkbox" id="enable_tool_caller" name="enable_tool_caller">
+                                        <label for="enable_tool_caller">Enable Helper LLM (Default: Disabled)</label>
+                                    </div>
+
+                                    <br>
+
+                                    <div id="tools_llm_div" style="display: none;">
+
+                                        <div id="tools_llm_server_select_div">
+                                            <label style="margin-bottom: 3px;">Select an LLM Server:</label>
+                                            <br>
+                                            <select name="tools_llm_server_selector" id="tools_llm_server_select_dropdown" style="width: 100%; padding: 5px;">
+                                                <option value="hf-waitress">HF-Waitress</option>
+                                                <!-- <option value="llama-cpp">llama.cpp</option> -->
+                                                <!-- Add future servers here!-->
+                                            </select>
+                                        </div>
+
+                                        <div class="tools-llm-server-status-indicator">
+                                            <span id="tools-llm-server-status-indicator-text" style="color: red; font-weight: 500;"><i class="fa-solid fa-circle"></i> Server Offline</span>
+                                        </div>
+
+                                        <br>
+
+                                        <div id="tools_waitress_div" style="display: none;">
+
+                                            <!-- Generic template - just change the data-type and label -->
+                                            <div class="custom-dropdown"
+                                                 data-type="helper"
+                                                 data-config-source="lars"
+                                                 data-list-key="dedicated_tool_caller_model_list"
+                                                 data-selected-key="dedicated_tool_caller_model"
+                                                 data-disabled="false">
+                                                <label>Select a Helper LLM:</label>
+                                                <br>
+                                                <div class="custom-dropdown-header">
+                                                    <span class="custom-dropdown-selected">Select an item</span>
+                                                    <span class="custom-dropdown-arrow">▼</span>
+                                                </div>
+                                                <div class="custom-dropdown-content">
+                                                    <div class="custom-dropdown-controls">
+                                                        <button class="custom-dropdown-sort-btn">Sort</button>
+                                                        <input type="text" class="custom-dropdown-search" placeholder="Search...">
+                                                    </div>
+                                                    <div class="custom-dropdown-add-container">
+                                                        <button class="custom-dropdown-add-btn">+ Add</button>
+                                                        <input type="text" class="custom-dropdown-add-input" style="display: none;" placeholder="Enter new model id...">
+                                                    </div>
+                                                    <div class="custom-dropdown-items-list"></div>
+                                                </div>
+                                            </div>
+
+                                            <br>
+
+                                            <!--Advanced Settings Section Begins-->
+                                            <a href="#" class="btn btn-link btn-primary llm-adv-set-toggle" id="advancedToolLlmSettingsToggle" data-bs-toggle="collapse" data-bs-target="#advancedToolLlmSettings" aria-expanded="false" aria-controls="advancedToolLlmSettings" style="display: inline-block;">
+                                                Advanced Settings >>>
+                                            </a>
+
+                                            <div class="collapse" id="advancedToolLlmSettings">
+                                                <div class="card card-body" style="background-color: #181A1B; border: none;">
+                                                    
+                                                    <!-- Add options here | TODO: style "Advanced Settings" button! -->
+
+                                                    <div class="form-group llm-settings-standard-styling" style="display: flex; align-items: center;">
+                                                        <input type="checkbox" id="update_tool_llm_access_token" name="update_tool_llm_access_token" style="margin-right: 10px;">
+                                                        <label for="update_tool_llm_access_token" style="margin-right: 20px;">Update HF Access Token for Gated Models</label>
+                                                        <input type="text" id="tool_llm_access_token" name="tool_llm_access_token" style="width: 100%;" disabled>
+                                                    </div>
+
+                                                    <div class="settings-table-container">
+                                                        <table class="settings-table">
+                                                            <tr class="settings-table-header-row">
+                                                                <th style="width: 20%;">Sampling Parameters</th>
+                                                                <th>Description</th>
+                                                                <th style="width: 20%;">Value</th>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_max_new_tokens">     <!--Row IDs below are provided for JS (row hiding etc.!-->
+                                                                <td class="settings_table_setting_name">Max New Tokens</td>
+                                                                <td class="settings_table_setting_description">Maximum number of new tokens to generate [Default: 5000]</td>
+                                                                <td class="settings_table_setting_value"><input type="number" id="ToolLlmMaxNewToks" min="100" class="settings-input-fields" value="5000"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_temperature_value">
+                                                                <td class="settings_table_setting_name">Temperature</td>
+                                                                <td class="settings_table_setting_description">Set LLM temperature on a scale of 0.0 to 2.0. [Default: 1.0]</td>
+                                                                <td class="settings_table_setting_value"><input type="range" id="ToolLlmTempSlider" min="0" max="2" step="0.01" value="1.0"><span id="ToolLlmTempSliderValue">1.0</span></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_topk_value">
+                                                                <td class="settings_table_setting_name">Top-K</td>
+                                                                <td class="settings_table_setting_description">Limit the next token selection to the K most probable tokens. [Default: 64]</td>
+                                                                <td class="settings_table_setting_value"><input type="range" id="ToolLlmTopkSlider" min="-1" max="100" step="1" value="64"><span id="ToolLlmTopkSliderValue">64</span></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_topp_value">
+                                                                <td class="settings_table_setting_name">Top-P</td>
+                                                                <td class="settings_table_setting_description">Limit the next token selection to a subset of tokens with a cumulative probability above a threshold P. [Default: 0.95]</td>
+                                                                <td class="settings_table_setting_value"><input type="range" id="ToolLlmToppSlider" min="0" max="1" step="0.01" value="0.95"><span id="ToolLlmToppSliderValue">0.95</span></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_minp_value">
+                                                                <td class="settings_table_setting_name">Min-P</td>
+                                                                <td class="settings_table_setting_description">The minimum probability for a token to be considered, relative to the probability of the most likely token. [Default: 0.1]</td>
+                                                                <td class="settings_table_setting_value"><input type="range" id="ToolLlmMinpSlider" min="0" max="1" step="0.01" value="0.1"><span id="ToolLlmMinpSliderValue">0.1</span></td>
+                                                            </tr>
+                                                        </table>
+                                                    </div>
+
+                                                    <br>
+
+                                                    <div class="restart-warning-right-side-container">
+                                                        <i class="fa-solid fa-exclamation-triangle"></i> Changes to the below settings trigger a restart!
+                                                    </div>
+
+                                                    <br>
+
+                                                    <div class="settings-table-container">
+                                                        <table class="restart-settings-table">
+                                                            <tr class="settings-table-header-row">
+                                                                <th style="width: 20%;">Launch Args</th>
+                                                                <th>Description</th>
+                                                                <th style="width: 20%;">Value</th>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_skip_system_prompt">
+                                                                <td class="settings_table_setting_name">Skip System Prompt</td>
+                                                                <td class="settings_table_setting_description">Skip system prompt. This will not send the system prompt to the model.</td>
+                                                                <td class="settings_table_setting_value"><input type="checkbox" id="tool_llm_skip_system_prompt_checkbox"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_system_role_row">
+                                                                <td class="settings_table_setting_name">System Role</td>
+                                                                <td class="settings_table_setting_description">Models such as FunctionGemma use 'developer' as the system role, while most other models use 'system'. [Default: developer]</td>
+                                                                <td class="settings_table_setting_value"><input type="text" id="tool_llm_system_role" class="settings-input-fields" value="developer"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_system_prompt_row">
+                                                                <td class="settings_table_setting_name">System Prompt</td>
+                                                                <td class="settings_table_setting_value" colspan="2">
+                                                                    <textarea class="adv-settings-textarea" id="tool_llm_system_prompt" name="tool_llm_system_prompt" rows="3" value="You are a model that can do function calling with the following functions"></textarea>
+                                                                </td>
+                                                            </tr>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_fa2">
+                                                                <td class="settings_table_setting_name">--use_flash_attention_2</td>
+                                                                <td class="settings_table_setting_description">Use Flash Attention 2 for Transformers backend.</td>
+                                                                <td class="settings_table_setting_value"><input type="checkbox" id="tool_llm_fa2_checkbox"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_torch_device_map_row">
+                                                                <td class="settings_table_setting_name">--torch_device_map</td>
+                                                                <td class="settings_table_setting_description">Specify Inference Device basis appropriate PyTorch Installation. [default: auto]</td>
+                                                                <td class="settings_table_setting_value"><input type="text" id="tool_llm_torch_device_map" class="settings-input-fields" value="auto"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_torch_dtype">
+                                                                <td class="settings_table_setting_name">--torch_dtype</td>
+                                                                <td class="settings_table_setting_description">Select Torch data type basis model Tensor type. [default: auto]</td>
+                                                                <td class="settings_table_setting_value">
+                                                                    <select class="modal-selects" id="tool_llm_torch_dtype_choice">
+                                                                        <option value="auto">auto (default)</option>
+                                                                        <option value="torch.bfloat16">torch.bfloat16</option>
+                                                                        <option value="torch.float16">torch.float16</option>
+                                                                        <option value="torch.float32">torch.float32</option>
+                                                                        <option value="torch.float64">torch.float64</option>
+                                                                        <option value="torch.int8">torch.int8</option>
+                                                                        <option value="torch.int16">torch.int16</option>
+                                                                        <option value="torch.int32">torch.int32</option>
+                                                                        <option value="torch.int64">torch.int64</option>
+                                                                        <option value="torch.uint8">torch.uint8</option>
+                                                                        <option value="torch.bool">torch.bool</option>
+                                                                    </select>
+                                                                </td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_quantization">
+                                                                <td class="settings_table_setting_name">--quantize</td>
+                                                                <td class="settings_table_setting_description">Quantization Type for Transformers backend. [Default: No Quantization]</td>
+                                                                <td class="settings_table_setting_value">
+                                                                    <select class="modal-selects" id="tool_llm_quantization_choice">
+                                                                        <option value="quanto">Quanto</option>
+                                                                        <option value="bitsandbytes">BitsAndBytes</option>
+                                                                        <option value="hqq">HQQ</option>
+                                                                        <option value="n">No Quantization [Default]</option>
+                                                                    </select>
+                                                                </td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_quantization_level">
+                                                                <td class="settings_table_setting_name">--quant_level</td>
+                                                                <td class="settings_table_setting_description">Quantization Level for Transformers backend. [Default: No Quantization]</td>
+                                                                <td class="settings_table_setting_value">
+                                                                    <select class="modal-selects" id="tool_llm_quantization_level_choice">
+                                                                        <option value="auto">auto</option>
+                                                                        <option value="int8">int8</option>
+                                                                        <option value="int4">int4</option>
+                                                                        <option value="int2">int2</option>
+                                                                        <option value="int1">int1</option>
+                                                                        <option value="n">No Quantization [Default]</option>
+                                                                    </select>
+                                                                </td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_hqq_group_size">
+                                                                <td class="settings_table_setting_name">--hqq_group_size</td>
+                                                                <td class="settings_table_setting_description">Specify group_size for HQQ quantization. No restrictions as long as weight.numel() is divisible by the group_size. Remembers previously set value. Default: 64</td>
+                                                                <td class="settings_table_setting_value"><input type="number" id="ToolLlmHqqGroupSize" min="1" step="1" class="settings-input-fields" value="64"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_serving_url">
+                                                                <td class="settings_table_setting_name">--hf_waitress_serving_url</td>
+                                                                <td class="settings_table_setting_description">HF-Waitress Tools Server Serving URL on Host Machine - This is the IP passed to the WSGI serve() / ASGI run() method. [default: 0.0.0.0]</td>
+                                                                <td class="settings_table_setting_value"><input type="text" id="ToolLlmServingUrl" class="settings-input-fields" value="0.0.0.0"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_access_url">
+                                                                <td class="settings_table_setting_name">--hf_waitress_access_url</td>
+                                                                <td class="settings_table_setting_description">HF-Waitress Tools Server Access URL from Web Browser - This is the IP the Privion client-side will use to access the HF-Waitress server. [default: localhost]</td>
+                                                                <td class="settings_table_setting_value"><input type="text" id="ToolLlmAccessUrl" class="settings-input-fields" value="localhost"></td>
+                                                            </tr>
+                                                            <tr class="settings-table-row" id="tool_llm_port">
+                                                                <td class="settings_table_setting_name">--hf_waitress_server_port</td>
+                                                                <td class="settings_table_setting_description">HF-Waitress Tools Server Port - This is the port passed to the WSGI serve() / ASGI run() method. [default: 7001]</td>
+                                                                <td class="settings_table_setting_value"><input type="number" id="ToolLlmPort" min="0"  max="65535" class="settings-input-fields" value="7001"></td>
+                                                            </tr>
+                                                        </table>
+                                                    </div>
+
+                                                    <br>
+
+                                                    <button class="btn btn-primary llm-settings-standard-styling" type="button" id="resetToolsLlmAdvancedDefaults">Reset to Defaults</button>
+                                                    
+                                                </div>
+                                            </div>
+                                                
+                                        </div>
+                                    
+                                    </div>
+
+                                </div>
+
+
+function toggleToolsLlmQuantizationLevel() {
+    const quantMethod = document.getElementById('tool_llm_quantization_choice').value;
+    const quantLevelSelection = document.getElementById('tool_llm_quantization_level_choice');
+
+    //Clear existing options:
+    quantLevelSelection.innerHTML = "";
+
+    // Define available options for each quantization method:
+    const options = {
+        quanto: [
+            {value: "float8", title: "Float8 Quantization of Weights & Activations."},
+            {value: "int8", title: "Int8 Quantization of Weights & Activations."},
+            {value: "int4", title: "Int4 Quantization of Weights, Int8 Quantization of Activations."},
+            {value: "int2", title: "Int2 Quantization of Weights, Int8 Quantization ofActivations."}
+        ],
+        bitsandbytes: [
+            {value: "int8", title: "Int8 Quantization"},
+            {value: "int4", title: "Int4 Quantization"}
+        ],
+        hqq: [
+            {value: "int8", title: "Int8 Quantization"},
+            {value: "int4", title: "Int4 Quantization"},
+            {value: "int3", title: "Int3 Quantization"},
+            {value: "int2", title: "Int2 Quantization"},
+            {value: "int1", title: "Int1 Quantization"}
+        ],
+        n: []
+    };
+
+    // Add options based on quantization method:
+    if (options[quantMethod]) {
+        options[quantMethod].forEach(opt => {
+            const option = document.createElement('option');
+            option.value = opt.value;
+            option.textContent = opt.value;
+            option.title = opt.title;
+            quantLevelSelection.appendChild(option);
+        });
+    }
+
+    // Show or hide HQQ Group Size input based on quantization method:
+    document.getElementById('tool_llm_hqq_group_size').style.display = quantMethod === 'hqq' ? 'table-row' : 'none';
+
+    // Disable the Selection of No Quantization methos is selected
+    quantLevelSelection.disabled = quantMethod === 'n';
+}
+
+
+
+function toggleToolsLlmSystemPrompt() {
+    const skipSystemPromptCheckbox = document.getElementById('tool_llm_skip_system_prompt_checkbox');
+    document.getElementById('tool_llm_system_role_row').style.display = skipSystemPromptCheckbox.checked ? 'none' : 'table-row';
+    document.getElementById('tool_llm_system_prompt_row').style.display = skipSystemPromptCheckbox.checked ? 'none' : 'table-row';
+}
+
+
+function initializeEventListenersForToolsLlmTab() {
+    document.getElementById('ToolLlmTempSlider').addEventListener('input', function() {
+        document.getElementById('ToolLlmTempSliderValue').textContent = this.value;
+    });
+    document.getElementById('ToolLlmTopkSlider').addEventListener('input', function() {
+        document.getElementById('ToolLlmTopkSliderValue').textContent = this.value;
+    });
+    document.getElementById('ToolLlmToppSlider').addEventListener('input', function() {
+        document.getElementById('ToolLlmToppSliderValue').textContent = this.value;
+    });
+    document.getElementById('ToolLlmMinpSlider').addEventListener('input', function() {
+        document.getElementById('ToolLlmMinpSliderValue').textContent = this.value;
+    });
+
+    document.getElementById('enable_tool_caller').addEventListener('change', function() {
+        document.getElementById('tools_llm_div').style.display = this.checked ? 'block' : 'none';
+    });
+
+    document.getElementById('tool_llm_quantization_choice').addEventListener('change', toggleToolsLlmQuantizationLevel);
+    document.getElementById('resetToolsLlmAdvancedDefaults').addEventListener('click', resetToolsLlmAdvancedDefaults);
+    document.getElementById('tool_llm_skip_system_prompt_checkbox').addEventListener('change', toggleToolsLlmSystemPrompt);
+}
+
+
+function initializeToolCallerTabComponents(values) {
+    document.getElementById('enable_tool_caller').checked = values.dedicated_tool_caller;
+    document.getElementById('tools_llm_div').style.display = document.getElementById('enable_tool_caller').checked ? 'block' : 'none';
+    setUseDedicatedToolCaller(values.dedicated_tool_caller);
+
+    document.getElementById('tools_llm_server_select_dropdown').value = values.tools_llm_server;
+    document.getElementById('tools_waitress_div').style.display = values.tools_llm_server === 'hf-waitress' ? 'block' : 'none';
+
+    // initializeToolsCustomDropdowns(values);
+
+    document.getElementById('tool_llm_skip_system_prompt_checkbox').checked = values.dedicated_tool_caller_skip_system_prompt;
+    document.getElementById('tool_llm_system_role').value = values.dedicated_tool_caller_system_role;
+    document.getElementById('tool_llm_system_prompt').value = values.dedicated_tool_caller_system_prompt;
+    document.getElementById('ToolLlmMaxNewToks').value = values.dedicated_tool_caller_max_new_tokens;
+    document.getElementById('ToolLlmTempSlider').value = values.dedicated_tool_caller_temperature;
+    document.getElementById('ToolLlmTempSliderValue').textContent = values.dedicated_tool_caller_temperature;
+    document.getElementById('ToolLlmTopkSlider').value = values.dedicated_tool_caller_top_k;
+    document.getElementById('ToolLlmTopkSliderValue').textContent = values.dedicated_tool_caller_top_k;
+    document.getElementById('ToolLlmToppSlider').value = values.dedicated_tool_caller_top_p;
+    document.getElementById('ToolLlmToppSliderValue').textContent = values.dedicated_tool_caller_top_p;
+    document.getElementById('ToolLlmMinpSlider').value = values.dedicated_tool_caller_min_p;
+    document.getElementById('ToolLlmMinpSliderValue').textContent = values.dedicated_tool_caller_min_p;
+    document.getElementById('tool_llm_fa2_checkbox').checked = values.dedicated_tool_caller_fa2;
+    document.getElementById('tool_llm_torch_device_map').value = values.dedicated_tool_caller_torch_device;
+    document.getElementById('tool_llm_torch_dtype_choice').value = values.dedicated_tool_caller_torch_data_type;
+    document.getElementById('tool_llm_quantization_choice').value = values.quantize_dedicated_tool_caller_model;
+    document.getElementById('tool_llm_quantization_level_choice').value = values.quantize_dedicated_tool_caller_model_bits;
+    document.getElementById('tool_llm_hqq_group_size').value = values.dedicated_tool_caller_hqq_group_size;
+    document.getElementById('ToolLlmServingUrl').value = values.dedicated_tool_caller_serving_url;
+    document.getElementById('ToolLlmAccessUrl').value = values.dedicated_tool_caller_access_url;
+    document.getElementById('ToolLlmPort').value = values.dedicated_tool_caller_server_port;
+
+    initializeEventListenersForToolsLlmTab();
+
+    toggleToolsLlmQuantizationLevel();
+    toggleToolsLlmSystemPrompt();
+}
+
+
+function resetToolsLlmAdvancedDefaults() {
+    document.getElementById('ToolLlmMaxNewToks').value = "5000";
+    document.getElementById('ToolLlmTempSlider').value = "1.0";
+    document.getElementById('ToolLlmTempSliderValue').textContent = "1.0";
+    document.getElementById('ToolLlmTopkSlider').value = "64";
+    document.getElementById('ToolLlmTopkSliderValue').textContent = "64";
+    document.getElementById('ToolLlmToppSlider').value = "0.95";
+    document.getElementById('ToolLlmToppSliderValue').textContent = "0.95";
+    document.getElementById('ToolLlmMinpSlider').value = "0.1";
+    document.getElementById('ToolLlmMinpSliderValue').textContent = "0.1";
+    document.getElementById('tool_llm_fa2_checkbox').checked = false;
+    document.getElementById('tool_llm_torch_device_map').value = "auto";
+    document.getElementById('tool_llm_torch_dtype_choice').value = "auto";
+    document.getElementById('tool_llm_quantization_choice').value = "n";
+    document.getElementById('tool_llm_quantization_level_choice').value = "n";
+    document.getElementById('tool_llm_hqq_group_size').value = "64";
+    document.getElementById('ToolLlmServingUrl').value = "0.0.0.0";
+    document.getElementById('ToolLlmAccessUrl').value = "localhost";
+    document.getElementById('ToolLlmPort').value = "7001";
+    document.getElementById('tool_llm_skip_system_prompt_checkbox').checked = false;
+    document.getElementById('tool_llm_system_role').value = "developer";
+    document.getElementById('tool_llm_system_prompt').value = "You are a model that can do function calling with the following functions";
+    toggleToolsLlmSystemPrompt();
+}
+
+
+
+function getToolCallerConfig() {
+    config = {
+        'dedicated_tool_caller': document.getElementById('enable_tool_caller').checked,
+        'dedicated_tool_caller_model': CustomDropdown.registry.get('helper').getSelectedValue(),
+        'tools_llm_server': document.getElementById('tools_llm_server_select_dropdown').value,
+        'dedicated_tool_caller_skip_system_prompt': document.getElementById('tool_llm_skip_system_prompt_checkbox').checked,
+        'dedicated_tool_caller_system_role': document.getElementById('tool_llm_system_role').value,
+        'dedicated_tool_caller_system_prompt': document.getElementById('tool_llm_system_prompt').value,
+        'dedicated_tool_caller_max_new_tokens': parseInt(document.getElementById('ToolLlmMaxNewToks').value),
+        'dedicated_tool_caller_temperature': parseFloat(document.getElementById('ToolLlmTempSlider').value),
+        'dedicated_tool_caller_do_sample': parseFloat(document.getElementById('ToolLlmTempSlider').value) > 0.0 ? true : false,
+        'dedicated_tool_caller_top_k': parseInt(document.getElementById('ToolLlmTopkSlider').value),
+        'dedicated_tool_caller_top_p': parseFloat(document.getElementById('ToolLlmToppSlider').value),
+        'dedicated_tool_caller_min_p': parseFloat(document.getElementById('ToolLlmMinpSlider').value),
+        'dedicated_tool_caller_fa2': document.getElementById('tool_llm_fa2_checkbox').checked,
+        'dedicated_tool_caller_torch_device': document.getElementById('tool_llm_torch_device_map').value,
+        'dedicated_tool_caller_torch_data_type': document.getElementById('tool_llm_torch_dtype_choice').value,
+        'quantize_dedicated_tool_caller_model': document.getElementById('tool_llm_quantization_choice').value,
+        'quantize_dedicated_tool_caller_model_bits': document.getElementById('tool_llm_quantization_level_choice').value,
+        'dedicated_tool_caller_hqq_group_size': document.getElementById('tool_llm_hqq_group_size').value,
+        'dedicated_tool_caller_serving_url': document.getElementById('ToolLlmServingUrl').value,
+        'dedicated_tool_caller_access_url': document.getElementById('ToolLlmAccessUrl').value,
+        'dedicated_tool_caller_server_port': document.getElementById('ToolLlmPort').value,
+    };
+    setUseDedicatedToolCaller(config.dedicated_tool_caller);
+    return config;
+}
+'''
