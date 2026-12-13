@@ -16,18 +16,17 @@ from whoosh.index import create_in, open_dir
 
 
 def sanitize_names(name: str) -> str:
-    name_str = str(name).lower()
-    sanitized = re.sub(r'[^a-zA-Z0-9]', '_', name_str)
     """
-    Matches all non-alphanumeric characters disallowed by 
+    Matches all non-alphanumeric characters disallowed by
     the OpenCypher spec and replaces them with an underscore.
+    """
+    sanitized = re.sub(r'[^a-zA-Z0-9]', '_', name.lower())
+    """
+    OpenCypher spec disallows digits at the beginning of a node
+    name, even if they're strings eg "2025"!
     """
     if sanitized[0].isdigit():
         sanitized = 'n_' + sanitized
-        """
-        OpenCypher spec disallows digits at the beginning of a node name, 
-        even if they're strings eg "2025"!
-        """
     return sanitized
 
 
@@ -35,18 +34,16 @@ def get_path_to_knowledge_domain() -> pathlib.Path:
     """Returns the Pathlib.Path to the knowledge domain."""
 
     try:
-        read_return = config_manager.read_config(
+        config = config_manager.read_config(
             ['selected_knowledge_domain', 'knowledge_domain_base_directory']
         )
         path = pathlib.Path(
-            read_return['knowledge_domain_base_directory']
-        ).resolve() / str(read_return['selected_knowledge_domain'])
+            config['knowledge_domain_base_directory']
+        ).resolve() / str(config['selected_knowledge_domain'])
         path.mkdir(parents=True, exist_ok=True)
         return path
     except Exception as e:
-        raise RuntimeError(
-            f'Could not resolve knowledge domain path: {e}'
-        ) from e
+        raise RuntimeError(f'Error resolving knowledge domain path: {e}') from e
 
 
 def determine_whoosh_index_folder() -> pathlib.Path:
@@ -54,13 +51,12 @@ def determine_whoosh_index_folder() -> pathlib.Path:
 
     try:
         path_to_knowledge_domain = get_path_to_knowledge_domain()
-        config_data = config_manager.read_config(['selected_embedding_model'])
-        selected_embedding_model = str(config_data['selected_embedding_model'])
+        config = config_manager.read_config(['selected_embedding_model'])
 
         whoosh_index_folder = (
             path_to_knowledge_domain
             / 'vector_db_and_whoosh_index'
-            / selected_embedding_model
+            / str(config['selected_embedding_model'])
             / 'whoosh_index'
         )
         return whoosh_index_folder
@@ -85,7 +81,6 @@ def create_whoosh_index_in_folder(whoosh_index_folder: pathlib.Path):
         # Create a directory for persistent storage of the index to disk
         whoosh_index_folder.mkdir(parents=True, exist_ok=True)
 
-        # Create the index based on the schema definted above
         ix = create_in(str(whoosh_index_folder), schema)
         return ix
 
@@ -109,19 +104,7 @@ def get_whoosh_index_object_for_folder(whoosh_index_folder: pathlib.Path):
 def create_vector_db_directory(
     path_to_knowledge_domain: pathlib.Path, embedding_function: str
 ) -> pathlib.Path:
-    """
-    Create the vector_db directory.
-
-    Args:
-        - path_to_knowledge_domain: pathlib.Path of the knowledge domain
-        - embedding_function: str of the embedding function
-
-    Returns:
-        - pathlib.Path: To the vector_db directory
-
-    Raises:
-        - Exception: If the vector_db directory cannot be created
-    """
+    """Creates and returns the path to the vector_db directory."""
 
     try:
         vector_db_path = (
@@ -135,7 +118,7 @@ def create_vector_db_directory(
         raise RuntimeError(f'Error creating vector_db directory: {e}') from e
 
 
-def bring_graph_db_online():
+def bring_graph_db_online() -> bool:
     """Launches the FalkorDB Docker container."""
 
     print(f'\nLaunching FalkorDB Docker container...\n')
@@ -209,7 +192,7 @@ def bring_graph_db_online():
         raise RuntimeError(f'Error launching FalkorDB container: {e}') from e
 
 
-def get_graph_db_client():
+def get_graph_db_client() -> FalkorDB:
     print('\nObtaining Graph DB Client\n')
 
     try:
@@ -227,7 +210,8 @@ def get_graph_db_client():
         raise RuntimeError(f'Error getting GraphDB Client: {e}') from e
 
 
-def bring_perplexica_online():  # launch Perplexica Docker container
+def bring_perplexica_online() -> bool:
+    """Launches the Perplexica Docker container."""
     print(f'\nLaunching Perplexica Docker container...\n')
 
     try:
@@ -251,12 +235,7 @@ def bring_perplexica_online():  # launch Perplexica Docker container
             print(
                 '\nPerplexica container exists but is stopped, restarting...\n'
             )
-            try:
-                return utils_module.start_container(container_name)
-            except Exception as e:
-                raise Exception(
-                    f'Could not start Perplexica Docker container: {e}'
-                )
+            return utils_module.start_container(container_name)
 
         # Container doesn't exist, create it
         print('\nDocker Engine online, launching Perplexica container...\n')
@@ -288,7 +267,7 @@ def bring_perplexica_online():  # launch Perplexica Docker container
         raise RuntimeError(f'Error launching Perplexica container: {e}') from e
 
 
-def get_perplexica_providers():
+def get_perplexica_providers() -> dict:
     print('\nGetting Perplexica Providers\n')
     try:
         config = config_manager.read_config(
@@ -297,15 +276,12 @@ def get_perplexica_providers():
         port = config['assign_host_port_to_perplexica_server']
 
         url = f'http://localhost:{port}/api/providers'
-        payload = {}
-        headers = {}
 
-        response = requests.request('GET', url, headers=headers, data=payload)
+        response = requests.request('GET', url, headers={}, data={})
         response.raise_for_status()
-        full_response = response.json()
 
         provider_ids = {}
-        for provider in full_response['providers']:
+        for provider in response.json()['providers']:
             if provider['name'] == 'Transformers':
                 provider_ids['embeddingModel'] = provider['id']
             if provider['name'] == 'HF-Waitress':
@@ -317,7 +293,7 @@ def get_perplexica_providers():
         raise RuntimeError(f'Error getting Perplexica Providers: {e}') from e
 
 
-def perplexica_search(query: str, history: list) -> str:
+def perplexica_search(query: str, history: list) -> None:
     print('\nPerforming Perplexica Search\n')
 
     try:
@@ -368,7 +344,7 @@ def perplexica_search(query: str, history: list) -> str:
         raise RuntimeError(f'Error performing Perplexica Search: {e}') from e
 
 
-def setup_searxng_settings_yaml():
+def setup_searxng_settings_yaml() -> bool:
     try:
         config = config_manager.read_config(['searxng_dir'])
 
@@ -415,7 +391,7 @@ def setup_searxng_settings_yaml():
         ) from e
 
 
-def bring_searxng_online():
+def bring_searxng_online() -> bool:
     try:
         config = config_manager.read_config(
             ['assign_host_port_to_searxng_server', 'searxng_dir']
@@ -424,7 +400,6 @@ def bring_searxng_online():
 
         # Ensure absolute path for volume mount
         abs_searxng_dir = os.path.abspath(config['searxng_dir'])
-        host_port = str(config['assign_host_port_to_searxng_server'])
 
         setup_searxng_settings_yaml()
 
@@ -453,7 +428,7 @@ def bring_searxng_online():
             '--name',
             container_name,
             '-p',
-            f'{host_port}:8080',
+            f'{config["assign_host_port_to_searxng_server"]}:8080',
             '-v',
             f'{abs_searxng_dir}:/etc/searxng',
             'searxng/searxng:latest',
