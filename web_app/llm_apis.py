@@ -7,72 +7,6 @@ from prompt_formatting import prepare_prompt_for_auto_templating
 from privion_config_concierge import read_config, read_hf_config
 
 
-def hf_waitress_non_streaming_api_handler(endpoint_url:str, headers:dict, payload:str) -> str:
-    print(f"\nHF-Waitress Non-Streaming Request Response Handler Invoked\n")
-    try:
-        response = requests.post(endpoint_url, headers=headers, data=payload)
-        print("\nCompleted, returning response\n")
-        return (response.json()['response'])
-    except Exception as e:
-        raise Exception(f"Failed /completions request to extract entities and relationships from chunk, encountered error: {e}")
-
-
-def llama_cpp_non_streaming_api_handler(endpoint_url:str, headers:dict, payload:str) -> str:
-    print(f"\nLLama.cpp Non-Streaming Request Response Handler Invoked\n")
-    try:
-        response = requests.post(endpoint_url, headers=headers, data=payload)
-        response.raise_for_status()  # Raise an exception for bad status codes so we can catch them in the except block
-        return response.json()['choices'][0]['message']['content']
-    except Exception as e:
-        raise Exception(f"Failed request to LLama.cpp {endpoint_url} API, encountered error: {e}")
-    
-
-def llama_cpp_non_streaming_api_handler_with_tools(endpoint_url:str, headers:dict, payload:str) -> dict:
-    print(f"\nLLama.cpp Non-Streaming Request Response Handler with Tools Invoked\n")
-    try:
-        response = requests.post(endpoint_url, headers=headers, data=payload)
-        response.raise_for_status()  # Raise an exception for bad status codes so we can catch them in the except block
-
-        # CRITICAL CHANGE: Return the whole message object!
-        # This contains {'role': 'assistant', 'content': '...', 'tool_calls': [...]}
-        return response.json()['choices'][0]['message']
-    
-    except Exception as e:
-        raise Exception(f"Failed request to LLama.cpp {endpoint_url} API, encountered error: {e}")
-
-
-def hf_waitress_streaming_api_handler(endpoint_url:str, headers:dict, payload:str) -> str:
-    print(f"\nHF-Waitress Streaming Request Response Handler Invoked\n")
-    try:
-        response = requests.post(endpoint_url, headers=headers, data=payload, stream=True)
-        response.raise_for_status()  # Raise an exception for bad status codes so we can catch them in the except block
-
-        full_response = ""
-        for line in response.iter_lines(decode_unicode=True):
-            if line:
-                if line.startswith("data:"):
-                    event_data = line[6:].strip()
-                    try:
-                        token = str(json.loads(event_data))
-                        full_response += token
-                    except json.JSONDecodeError as e:
-                        print(f"Failed to parse event data: {event_data}, encountered error: ", e)
-                elif line.startswith("event: END"):
-                    break
-                else:
-                    print(f"\nUnexpected Line Format: {line}\n")
-
-        if not full_response:
-            print("\nWarning: No response from exl2-stream / exl2-grapher request\n")
-            return None
-
-        print("\nCompleted, returning response\n")
-        return full_response
-        
-    except Exception as e:
-        raise Exception(f"Failed request to HF-Waitress {endpoint_url} API, encountered error: {e}")
-
-
 def extract_tool_calls_from_response(full_response_text:str) -> list[dict]:
     try:
         print("\n--- Starting tool parsing ---")
@@ -173,41 +107,71 @@ def extract_tool_calls_from_response(full_response_text:str) -> list[dict]:
         raise Exception(f"Failed to extract tool calls from response, encountered error: {e}")
 
 
-def hf_waitress_streaming_api_handler_with_tools(endpoint_url:str, headers:dict, payload:str) -> dict:
-    print(f"\nHF-Waitress Streaming Request Response Handler with Tools Invoked\n")
-    
+def hf_waitress_non_streaming_api_handler(endpoint_url:str, headers:dict, payload:str) -> str:
+    print(f"\nHF-Waitress Non-Streaming Request Response Handler Invoked\n")
+    try:
+        response = requests.post(endpoint_url, headers=headers, data=payload)
+        print("\nCompleted, returning response\n")
+        return (response.json()['response'])
+    except Exception as e:
+        raise Exception(f"Failed /completions request to extract entities and relationships from chunk, encountered error: {e}")
+
+
+def llama_cpp_non_streaming_api_handler(
+        endpoint_url:str, headers:dict, payload:str, extract_tools:bool = False
+    ) -> str | dict:
+    print(f"\nLLama.cpp Non-Streaming Request Response Handler Invoked\n")
+    try:
+        response = requests.post(endpoint_url, headers=headers, data=payload)
+        response.raise_for_status()  # Raise an exception for bad status codes so we can catch them in the except block
+        if extract_tools:
+            '''
+            Return the whole message object, which contains
+            {'role': 'assistant', 'content': '...', 'tool_calls': [...]}
+            '''
+            return response.json()['choices'][0]['message']
+        return response.json()['choices'][0]['message']['content']
+    except Exception as e:
+        raise Exception(f"Failed request to LLama.cpp {endpoint_url} API, encountered error: {e}")
+
+
+def hf_waitress_streaming_api_handler(
+        endpoint_url:str, headers:dict, payload:str, extract_tools:bool = False
+    ) -> str | dict:
+    print(f"\nHF-Waitress Streaming Request Handler Invoked\n")
+
     try:
         response = requests.post(endpoint_url, headers=headers, data=payload, stream=True)
         response.raise_for_status()  # Raise an exception for bad status codes so we can catch them in the except block
 
-        full_response_text = ""
+        full_response = ""
         for line in response.iter_lines(decode_unicode=True):
             if line:
                 if line.startswith("data:"):
                     event_data = line[6:].strip()
                     try:
                         token = str(json.loads(event_data))
-                        full_response_text += token
+                        full_response += token
                     except json.JSONDecodeError as e:
                         print(f"Failed to parse event data: {event_data}, encountered error: ", e)
                 elif line.startswith("event: END"):
                     break
                 else:
                     print(f"\nUnexpected Line Format: {line}\n")
-        
-        print(f"Full response text: {full_response_text}")
-        
-        if not full_response_text:
-            print("\nWarning: No response from exl2-stream / exl2-grapher request\n")
-            return {'role': 'assistant', 'content': None}
-        
-        # --- PARSE NATIVE RESPONSE INTO OBJECT ---
-        # Since the HF-Waitress custom backend returns raw text (with XML tags), 
-        # we parse it here so the Controller treats it exactly like Llama.cpp
-        return extract_tool_calls_from_response(full_response_text)
+
+        if not full_response:
+            print("\nWarning: No response from HF-Waitress streaming API\n")
+            if extract_tools:
+                return {'role': 'assistant', 'content': None}
+            return None
+
+        print("\nCompleted, returning response\n")
+        if extract_tools:
+            return extract_tool_calls_from_response(full_response)
+        return full_response
         
     except Exception as e:
-        raise Exception(f"Failed request to HF-Waitress {endpoint_url} API, encountered error: {e}")
+        raise Exception(f"Request to HF-Waitress {endpoint_url} API failed: {e}")
 
 
 def get_request_params_for_llm_api(json_request_body:dict, stream:bool=False) -> tuple[str, dict, str, str, bool]:
@@ -262,53 +226,33 @@ def get_request_params_for_llm_api(json_request_body:dict, stream:bool=False) ->
         raise Exception(f"Invalid local LLM server, expected 'hf-waitress' or 'llama-cpp', received: {local_llm_server}")
 
 
-def make_request_to_llm_server(user_query:str) -> str:
+def make_request_to_llm_server(user_query:str, tools_schema: list[dict] = None) -> str | dict:
     try:
         local_llm_server = read_config(['local_llm_server'])['local_llm_server'].lower().strip()
+        extract_tools = False
     except Exception as e:
         raise Exception(f"Could not determine local LLM server, encountered error: {e}")
 
     try:
         json_request_body = prepare_prompt_for_auto_templating(formatted_prompt="", user_query=user_query, current_sequence_id=0, system_prompt="", skip_system_prompt=True)
+        if tools_schema:
+            json_request_body['tools'] = tools_schema  # request body contains messages and optionally, tools
+            extract_tools = True
     except Exception as e:
         raise Exception(f"Could not format prompt for generic HF-Waitress request, encountered error: {e}")
 
     try:
         if local_llm_server == 'hf-waitress':
             waitress_url, headers, json_payload, _, _ = get_request_params_for_llm_api(json_request_body=json_request_body, stream=True)
-            return hf_waitress_streaming_api_handler(waitress_url, headers, json_payload)
+            return hf_waitress_streaming_api_handler(
+                waitress_url, headers, json_payload, extract_tools=extract_tools
+            )
         
         elif local_llm_server == 'llama-cpp':
             llama_cpp_url, headers, json_payload, _, _ = get_request_params_for_llm_api(json_request_body=json_request_body, stream=False)
-            return llama_cpp_non_streaming_api_handler(llama_cpp_url, headers, json_payload)
-
-        else:
-            raise Exception(f"Invalid local LLM server, expected 'hf-waitress' or 'llama-cpp', received: {local_llm_server}")
-    
-    except Exception as e:
-        raise Exception(f"Could not make request to LLM server - {local_llm_server}, encountered error: {e}")
-    
-
-def make_tool_request_to_llm_server(user_query:str, tools_schema: list[dict] = None) -> str:
-    try:
-        local_llm_server = read_config(['local_llm_server'])['local_llm_server'].lower().strip()
-    except Exception as e:
-        raise Exception(f"Could not determine local LLM server, encountered error: {e}")
-
-    try:
-        json_request_body = prepare_prompt_for_auto_templating(formatted_prompt="", user_query=user_query, current_sequence_id=0, system_prompt="", skip_system_prompt=True)
-        if tools_schema: json_request_body['tools'] = tools_schema  # request body contains messages and optionally, tools
-    except Exception as e:
-        raise Exception(f"Could not format prompt for generic HF-Waitress request, encountered error: {e}")
-
-    try:
-        if local_llm_server == 'hf-waitress':
-            waitress_url, headers, json_payload, _, _ = get_request_params_for_llm_api(json_request_body=json_request_body, stream=True)
-            return hf_waitress_streaming_api_handler_with_tools(waitress_url, headers, json_payload)
-        
-        elif local_llm_server == 'llama-cpp':
-            llama_cpp_url, headers, json_payload, _, _ = get_request_params_for_llm_api(json_request_body=json_request_body, stream=False)
-            return llama_cpp_non_streaming_api_handler_with_tools(llama_cpp_url, headers, json_payload)
+            return llama_cpp_non_streaming_api_handler(
+                llama_cpp_url, headers, json_payload, extract_tools=extract_tools
+            )
 
         else:
             raise Exception(f"Invalid local LLM server, expected 'hf-waitress' or 'llama-cpp', received: {local_llm_server}")

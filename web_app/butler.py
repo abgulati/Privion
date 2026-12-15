@@ -1,20 +1,16 @@
-import prompt_formatting as prompt_formatting_module
-import rag_core as rag_core_module
-import llm_apis as llm_apis_module
-
-from wakeonlan import send_magic_packet
-import ha_device_modules.lg_webos_tv as lg_webos_tv_module
-import ha_device_modules.govee_lights as govee_lights_module
-import ha_device_modules.kasa_plug as kasa_plug_module
-import ha_device_modules.kasa_bulb as kasa_bulb_module
-
-from typing import Optional
-from pathlib import Path
-
 import asyncio
 import json
-import ast
+from pathlib import Path
+from typing import Optional
 
+import ha_device_modules.govee_lights as govee_lights_module
+import ha_device_modules.kasa_bulb as kasa_bulb_module
+import ha_device_modules.kasa_plug as kasa_plug_module
+import ha_device_modules.lg_webos_tv as lg_webos_tv_module
+import llm_apis as llm_apis_module
+import prompt_formatting as prompt_formatting_module
+import rag_core as rag_core_module
+from wakeonlan import send_magic_packet
 
 ########################---------------------config setup---------------------###############################
 BUTLER_TOOLS_CONFIG_PATH, FULL_BUTLER_TOOLS_CONFIG = None, None # set in core controller method - execute-butler_tasks()
@@ -348,11 +344,13 @@ def execute_tool_call(tool_name, llm_args, services_config: dict, stream_session
 
 
 ### LLM REQUEST/RESPONSE HANDLERS - FIGURE RE-USE FROM CORE APP.PY
-def make_butler_request(llm_prompt:str, tools_schema:list = None) -> str:
-    '''
+def make_butler_request(
+    llm_prompt: str, tools_schema: Optional[list[dict]] = None
+) -> dict:
+    """
     Makes a request to the LLM.
-    '''
-    return llm_apis_module.make_tool_request_to_llm_server(llm_prompt, tools_schema)
+    """
+    return llm_apis_module.make_request_to_llm_server(llm_prompt, tools_schema)
 
 
 ### CORE CONTROLLER METHOD:
