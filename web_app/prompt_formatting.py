@@ -1,9 +1,12 @@
-from privion_config_concierge import read_hf_config
-
 import json
 
-def get_user_query_for_relationship_summary(source, target, relationship, summary, chunk):
-    if summary == "":
+from privion_config_concierge import read_hf_config
+
+
+def get_user_query_for_relationship_summary(
+    source, target, relationship, summary, chunk
+):
+    if summary == '':
         return f"""You are helping to populate a knowledge graph database by creating metadata summaries for relationships.
         
         Task: Generate a concise, informative summary (150-200 words) for the following relationship based on the provided text chunk. The summary should capture the core information about this relationship as represented in the text and be written in a factual tone.
@@ -19,7 +22,7 @@ def get_user_query_for_relationship_summary(source, target, relationship, summar
             "summary": "Your concise summary here"
         }}
         """
-    
+
     else:
         return f"""You are helping to maintain a knowledge graph database by updating relationship summaries when new information becomes available.
         
@@ -77,7 +80,7 @@ def get_minimal_query_for_summary(chunk):
 
 def get_user_query_for_node_summary(name, node_type, summary, chunk):
 
-    if summary == "":
+    if summary == '':
         return f"""You are helping to populate a knowledge graph database by creating metadata summaries for entities(nodes).
         
         Task: Generate a concise, informative summary (150-200 words) for the following graph node based on the provided text chunk. The summary should capture the core information about this node as represented in the text and be written in a factual tone.
@@ -115,10 +118,12 @@ def get_user_query_for_node_summary(name, node_type, summary, chunk):
         """
 
 
-
 #############################----------Start Service-Request-Prompt-Building Methods----------#############################
 
-def _append_query_and_output_specs_to_service_request_prompt(user_query:str) -> str:
+
+def _append_query_and_output_specs_to_service_request_prompt(
+    user_query: str,
+) -> str:
     return f"""
     ### User Query:
     <user_query>
@@ -223,38 +228,50 @@ def _initialize_base_service_request_prompt() -> str:
     """
 
 
-def get_service_request_prompt(user_query:str, enable_butler_mode_selection:bool = False) -> str:
+def get_service_request_prompt(
+    user_query: str, enable_butler_mode_selection: bool = False
+) -> str:
     service_request_prompt = _initialize_base_service_request_prompt()
-    
+
     if enable_butler_mode_selection:
-        service_request_prompt += _append_butler_guidelines_to_service_request_prompt()
+        service_request_prompt += (
+            _append_butler_guidelines_to_service_request_prompt()
+        )
     else:
-        service_request_prompt += _append_only_rag_guidelines_to_service_request_prompt()
-    
-    service_request_prompt += _append_query_and_output_specs_to_service_request_prompt(user_query)
-    
+        service_request_prompt += (
+            _append_only_rag_guidelines_to_service_request_prompt()
+        )
+
+    service_request_prompt += (
+        _append_query_and_output_specs_to_service_request_prompt(user_query)
+    )
+
     return service_request_prompt
 
 
 #############################----------End Service-Request-Prompt-Building Methods----------#############################
 
 
-def clean_think_tags_from_prompt(formatted_prompt:str) -> str:
+def clean_think_tags_from_prompt(formatted_prompt: str) -> str:
     """
     Creates a new list of messages with <think></think> tags cleaned.
     This is because llama.cpp's Jinja parser cannot handle those tags!
     This function does not modify the original list.
     """
-    cleaned_prompt = {"messages": []}
+    cleaned_prompt = {'messages': []}
     for message in formatted_prompt['messages']:
-        new_message = message.copy()    # Create a copy to avoid modifying the original
-        
-        if "</think>" in new_message['content']:
-            clean_content = new_message['content'].split("</think>", 1)[-1].strip()
+        new_message = (
+            message.copy()
+        )  # Create a copy to avoid modifying the original
+
+        if '</think>' in new_message['content']:
+            clean_content = (
+                new_message['content'].split('</think>', 1)[-1].strip()
+            )
             new_message['content'] = clean_content
-        
+
         cleaned_prompt['messages'].append(new_message)
-    
+
     return cleaned_prompt
 
 
@@ -264,146 +281,195 @@ def read_config_for_hf_waitress_prompt_formatting() -> tuple[bool, bool]:
         flux_diffusers = read_hf_config(['flux_diffusers'])['flux_diffusers']
         return vision, flux_diffusers
     except Exception as e:
-        print("Could not read exl2 details from config.json / hf-config.json, encountered error: ", e)
+        print(
+            'Could not read exl2 details from config.json / hf-config.json, encountered error: ',
+            e,
+        )
 
 
-def prepare_prompt_for_auto_templating(formatted_prompt:str, user_query:str, current_sequence_id:int, system_prompt:str, skip_system_prompt:bool) -> dict:
+def prepare_prompt_for_auto_templating(
+    formatted_prompt: str,
+    user_query: str,
+    current_sequence_id: int,
+    system_prompt: str,
+    skip_system_prompt: bool,
+) -> dict:
 
-    print("\n\nFormatting prompt for Transformers-AutoTokenizer / Jinja2-based Auto-Templating\n\n")
+    print(
+        '\n\nFormatting prompt for Transformers-AutoTokenizer / Jinja2-based Auto-Templating\n\n'
+    )
 
     try:
         vision, flux_diffusers = read_config_for_hf_waitress_prompt_formatting()
     except Exception as e:
-        print("Could not read exl2 details from config.json / hf-config.json, encountered error: ", e)
+        print(
+            'Could not read exl2 details from config.json / hf-config.json, encountered error: ',
+            e,
+        )
 
     try:
         if flux_diffusers:
-            return {"messages": [{"prompt": json.dumps(user_query)}]}
-            
+            return {'messages': [{'prompt': json.dumps(user_query)}]}
+
         else:
             if current_sequence_id > 0:
                 # load & clean chat history object
                 messages_dict_with_history = json.loads(formatted_prompt)
-                messages_without_think_tags = clean_think_tags_from_prompt(messages_dict_with_history)
+                messages_without_think_tags = clean_think_tags_from_prompt(
+                    messages_dict_with_history
+                )
 
                 # create and append new message
-                new_message = {"role":"user", "content":user_query}
+                new_message = {'role': 'user', 'content': user_query}
                 messages_without_think_tags['messages'].append(new_message)
-                
+
                 return messages_without_think_tags
-            
-            else:   # first message in chat
+
+            else:  # first message in chat
                 if vision:
-                    return {"messages": [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": user_query}]}]}
+                    return {
+                        'messages': [
+                            {
+                                'role': 'user',
+                                'content': [
+                                    {'type': 'image'},
+                                    {'type': 'text', 'text': user_query},
+                                ],
+                            }
+                        ]
+                    }
                 else:
                     if skip_system_prompt:
-                        return {"messages": [{"role": "user", "content": json.dumps(user_query)}]}
-                        
+                        return {
+                            'messages': [
+                                {
+                                    'role': 'user',
+                                    'content': json.dumps(user_query),
+                                }
+                            ]
+                        }
+
                     else:
-                        return {"messages": [{"role": "system", "content": json.dumps(system_prompt)}, {"role": "user", "content": json.dumps(user_query)}]}
+                        return {
+                            'messages': [
+                                {
+                                    'role': 'system',
+                                    'content': json.dumps(system_prompt),
+                                },
+                                {
+                                    'role': 'user',
+                                    'content': json.dumps(user_query),
+                                },
+                            ]
+                        }
 
     except Exception as e:
-        print("Could not format prompt for hf-waitress in method format-prompt_for_hf_waitress, encountered error: ", e)
+        print(
+            'Could not format prompt for hf-waitress in method format-prompt_for_hf_waitress, encountered error: ',
+            e,
+        )
 
 
-def manually_format_prompt_with_prompt_template(formatted_prompt:str, user_query:str, current_sequence_id:int, base_template:str, local_llm_chat_template_format:str, skip_system_prompt=False) -> str:
+def manually_format_prompt_with_prompt_template(
+    formatted_prompt: str,
+    user_query: str,
+    current_sequence_id: int,
+    base_template: str,
+    local_llm_chat_template_format: str,
+    skip_system_prompt=False,
+) -> str:
 
-    print(f"\nFormatting prompt for LMM with template format: {local_llm_chat_template_format}\n")
+    print(
+        f'\nFormatting prompt for LMM with template format: {local_llm_chat_template_format}\n'
+    )
 
     if skip_system_prompt:
-        base_template = ""
+        base_template = ''
 
     if local_llm_chat_template_format == 'llama3':
-
         if current_sequence_id > 0:
-            formatted_prompt += f"<|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+            formatted_prompt += f'<|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n'
         else:
             if skip_system_prompt:
-                formatted_prompt += f"<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+                formatted_prompt += f'<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n'
             else:
-                formatted_prompt += f"<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n{base_template}<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+                formatted_prompt += f'<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n{base_template}<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n{user_query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n'
 
     elif local_llm_chat_template_format == 'llama2':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<s>[INST] {user_query} [/INST] "
+            formatted_prompt += f'<s>[INST] {user_query} [/INST] '
         else:
-            formatted_prompt += f"<s>[INST] <<SYS>>\n {base_template} \n<</SYS>>\n\n {user_query}  [/INST] "
+            formatted_prompt += f'<s>[INST] <<SYS>>\n {base_template} \n<</SYS>>\n\n {user_query}  [/INST] '
 
     elif local_llm_chat_template_format == 'chatml':
-        
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n"
+            formatted_prompt += f'<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n'
         else:
-            formatted_prompt += f"<|im_start|>system\n{base_template}<|im_end|>\n<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n"
-    
+            formatted_prompt += f'<|im_start|>system\n{base_template}<|im_end|>\n<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n'
+
     elif local_llm_chat_template_format == 'qwen-chatml':
-        
         if current_sequence_id > 0:
-            formatted_prompt += f"<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n"
+            formatted_prompt += f'<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n'
         else:
-            formatted_prompt += f"<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.\n{base_template}<|im_end|>\n<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n"
+            formatted_prompt += f'<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.\n{base_template}<|im_end|>\n<|im_start|>user\n{user_query}<|im_end|>\n<|im_start|>assistant\n'
 
     elif local_llm_chat_template_format == 'phi3':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<|user|>\n{user_query}<|end|>\n<|assistant|>\n"
+            formatted_prompt += (
+                f'<|user|>\n{user_query}<|end|>\n<|assistant|>\n'
+            )
         else:
-            formatted_prompt += f"<|system|>\n{base_template}<|end|>\n<|user|>\n{user_query}<|end|>\n<|assistant|>\n"
+            formatted_prompt += f'<|system|>\n{base_template}<|end|>\n<|user|>\n{user_query}<|end|>\n<|assistant|>\n'
 
     elif local_llm_chat_template_format == 'phi4':
-        
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<|im_start|>user<|im_sep|>\n{user_query}<|im_end|>\n<|im_start|>assistant<|im_sep|>\n"
+            formatted_prompt += f'<|im_start|>user<|im_sep|>\n{user_query}<|im_end|>\n<|im_start|>assistant<|im_sep|>\n'
         else:
-            formatted_prompt += f"<|im_start|>system<|im_sep|>\n{base_template}<|im_end|>\n<|im_start|>user<|im_sep|>\n{user_query}<|im_end|>\n<|im_start|>assistant<|im_sep|>\n"
+            formatted_prompt += f'<|im_start|>system<|im_sep|>\n{base_template}<|im_end|>\n<|im_start|>user<|im_sep|>\n{user_query}<|im_end|>\n<|im_start|>assistant<|im_sep|>\n'
 
     elif local_llm_chat_template_format == 'command-r':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<|START_OF_TURN_TOKEN|><|USER_TOKEN|>{user_query}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|CHATBOT_TOKEN|>"
+            formatted_prompt += f'<|START_OF_TURN_TOKEN|><|USER_TOKEN|>{user_query}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|CHATBOT_TOKEN|>'
         else:
-            formatted_prompt += f"<|START_OF_TURN_TOKEN|><|SYSTEM_TOKEN|>{base_template}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|USER_TOKEN|>{user_query}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|CHATBOT_TOKEN|>"
+            formatted_prompt += f'<|START_OF_TURN_TOKEN|><|SYSTEM_TOKEN|>{base_template}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|USER_TOKEN|>{user_query}<|END_OF_TURN_TOKEN|><|START_OF_TURN_TOKEN|><|CHATBOT_TOKEN|>'
 
     elif local_llm_chat_template_format == 'deepseek':
-        
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"### Instruction:\n{user_query}\n### Response:\n"
+            formatted_prompt += (
+                f'### Instruction:\n{user_query}\n### Response:\n'
+            )
         else:
-            formatted_prompt += f"{base_template}### Instruction:\n{user_query}\n### Response:\n"
+            formatted_prompt += f'{base_template}### Instruction:\n{user_query}\n### Response:\n'
 
     elif local_llm_chat_template_format == 'deepseek-coder-v2':
-        
         if current_sequence_id > 0:
-            formatted_prompt += f"User: {user_query}\nAssistant: "
+            formatted_prompt += f'User: {user_query}\nAssistant: '
         else:
-            formatted_prompt += f"<|begin_of_sentence|>{base_template}\nUser: {user_query}\nAssistant: "
+            formatted_prompt += f'<|begin_of_sentence|>{base_template}\nUser: {user_query}\nAssistant: '
 
     elif local_llm_chat_template_format == 'vicuna':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"USER: {user_query}\nASSISTANT: "
+            formatted_prompt += f'USER: {user_query}\nASSISTANT: '
         else:
-            formatted_prompt += f"{base_template}\n\nUSER: {user_query}\nASSISTANT: "
+            formatted_prompt += (
+                f'{base_template}\n\nUSER: {user_query}\nASSISTANT: '
+            )
 
     elif local_llm_chat_template_format == 'openchat':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"GPT4 Correct User: {user_query}<|end_of_turn|>GPT4 Correct Assistant: "
+            formatted_prompt += f'GPT4 Correct User: {user_query}<|end_of_turn|>GPT4 Correct Assistant: '
         else:
-            formatted_prompt += f"<s>GPT4 Correct System: {base_template}<|end_of_turn|>GPT4 Correct User: {user_query}<|end_of_turn|>GPT4 Correct Assistant: "
+            formatted_prompt += f'<s>GPT4 Correct System: {base_template}<|end_of_turn|>GPT4 Correct User: {user_query}<|end_of_turn|>GPT4 Correct Assistant: '
 
     elif local_llm_chat_template_format == 'gemma2':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<start_of_turn>user\n{user_query}<end_of_turn>\n<start_of_turn>model\n"
+            formatted_prompt += f'<start_of_turn>user\n{user_query}<end_of_turn>\n<start_of_turn>model\n'
         else:
-            formatted_prompt += f"<start_of_turn>user\n{base_template}\n{user_query}<end_of_turn>\n<start_of_turn>model\n"
+            formatted_prompt += f'<start_of_turn>user\n{base_template}\n{user_query}<end_of_turn>\n<start_of_turn>model\n'
 
     elif local_llm_chat_template_format == 'mistral-small-v7':
-
         if current_sequence_id > 0:
-            formatted_prompt += f"<s>[INST]{user_query}[/INST]"
+            formatted_prompt += f'<s>[INST]{user_query}[/INST]'
         else:
             mistral_small_system_prompt = """You are Mistral Small 3, a Large Language Model (LLM) created by Mistral AI, a French startup headquartered in Paris.
             Your knowledge base was last updated on 2023-10-01. The current date is 2025-01-30.
@@ -411,84 +477,101 @@ def manually_format_prompt_with_prompt_template(formatted_prompt:str, user_query
             If the user's question is not clear, ambiguous, or does not provide enough context for you to accurately answer the question, you do not try to answer it right away and you rather ask the user to clarify their request 
             (e.g. \"What are some good restaurants around me?\" => \"Where are you?\" or \"When is the next flight to Tokyo\" => \"Where do you travel from?\")
             """
-            formatted_prompt  += f"<s>[SYSTEM_PROMPT]{mistral_small_system_prompt}\n{base_template}[/SYSTEM_PROMPT][INST]{user_query}[/INST]"
+            formatted_prompt += f'<s>[SYSTEM_PROMPT]{mistral_small_system_prompt}\n{base_template}[/SYSTEM_PROMPT][INST]{user_query}[/INST]'
 
     elif local_llm_chat_template_format == 'mistral-large-v7':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"<s>[INST] {user_query}[/INST] "
+            formatted_prompt += f'<s>[INST] {user_query}[/INST] '
         else:
-            formatted_prompt  += f"<s>[SYSTEM_PROMPT] {base_template}[/SYSTEM_PROMPT][INST] {user_query}[/INST] "
+            formatted_prompt += f'<s>[SYSTEM_PROMPT] {base_template}[/SYSTEM_PROMPT][INST] {user_query}[/INST] '
 
     elif local_llm_chat_template_format == 'raw':
-
         if current_sequence_id > 0 or skip_system_prompt:
-            formatted_prompt += f"User: {user_query}\nAssistant: "
+            formatted_prompt += f'User: {user_query}\nAssistant: '
         else:
-            formatted_prompt += f"{base_template}\nUser: {user_query}\nAssistant: "
+            formatted_prompt += (
+                f'{base_template}\nUser: {user_query}\nAssistant: '
+            )
 
     return formatted_prompt
 
 
-def append_eot_token_to_llm_response(local_llm_chat_template_format: str, llm_response: str) -> str:
+def append_eot_token_to_llm_response(
+    local_llm_chat_template_format: str, llm_response: str
+) -> str:
     if local_llm_chat_template_format == 'llama3':
-        return f"{llm_response}<|eot_id|>"
+        return f'{llm_response}<|eot_id|>'
     elif local_llm_chat_template_format == 'llama2':
-        return f"{llm_response} </s>\n"
+        return f'{llm_response} </s>\n'
     elif local_llm_chat_template_format == 'chatml':
-        return f"{llm_response}<|im_end|>\n"
+        return f'{llm_response}<|im_end|>\n'
     elif local_llm_chat_template_format == 'qwen-chatml':
-        return f"{llm_response}<|im_end|>\n"
+        return f'{llm_response}<|im_end|>\n'
     elif local_llm_chat_template_format == 'phi3':
-        return f"{llm_response}<|end|>\n"
+        return f'{llm_response}<|end|>\n'
     elif local_llm_chat_template_format == 'phi4':
-        return f"{llm_response}<|im_end|>\n"
+        return f'{llm_response}<|im_end|>\n'
     elif local_llm_chat_template_format == 'command-r':
-        return f"{llm_response}<|END_OF_TURN_TOKEN|>"
+        return f'{llm_response}<|END_OF_TURN_TOKEN|>'
     elif local_llm_chat_template_format == 'deepseek':
-        return f"{llm_response}\n\n"
+        return f'{llm_response}\n\n'
     elif local_llm_chat_template_format == 'deepseek-coder-v2':
-        return f"{llm_response}<|end_of_sentence|>"
+        return f'{llm_response}<|end_of_sentence|>'
     elif local_llm_chat_template_format == 'vicuna':
-        return f"{llm_response} </s>\n"
+        return f'{llm_response} </s>\n'
     elif local_llm_chat_template_format == 'openchat':
-        return f"{llm_response}<|end_of_turn|>"
+        return f'{llm_response}<|end_of_turn|>'
     elif local_llm_chat_template_format == 'gemma2':
-        return f"{llm_response}<end_of_turn>\n"
+        return f'{llm_response}<end_of_turn>\n'
     elif local_llm_chat_template_format == 'mistral-small-v7':
-        return f"{llm_response}</s>"
+        return f'{llm_response}</s>'
     elif local_llm_chat_template_format == 'mistral-large-v7':
-        return f"{llm_response}</s>"
+        return f'{llm_response}</s>'
     elif local_llm_chat_template_format == 'raw':
-        return f"{llm_response}\n"
+        return f'{llm_response}\n'
     else:
         return False
 
 
-def trim_response(response, start_substring, end_substring, include_start_substring=False, include_end_substring=False):
-    print("\nAttempting to trim response...\n")
+def trim_response(
+    response,
+    start_substring,
+    end_substring,
+    include_start_substring=False,
+    include_end_substring=False,
+):
+    print('\nAttempting to trim response...\n')
     try:
         if start_substring in response and end_substring in response:
-            start_index = response.rindex(start_substring)  # Sometimes the model re-gurgitates multiple copies of the same dict in it's response
-            end_index = response.rindex(end_substring) # rindex() returns the index of the last occurrence of the substring
-            
+            start_index = response.rindex(
+                start_substring
+            )  # Sometimes the model re-gurgitates multiple copies of the same dict in it's response
+            end_index = response.rindex(
+                end_substring
+            )  # rindex() returns the index of the last occurrence of the substring
+
             if not include_start_substring:
                 start_index += len(start_substring)
             if include_end_substring:
                 end_index += len(end_substring)
-            
+
             return response[start_index:end_index]
         else:
-            print(f"\nResponse does not contain start_substring: {start_substring} or end_substring: {end_substring}, returning unchanged response...\n")
+            print(
+                f'\nResponse does not contain start_substring: {start_substring} or end_substring: {end_substring}, returning unchanged response...\n'
+            )
             return response
     except Exception as e:
-        print(f"Failed to trim response, encountered error: {e}")
+        print(f'Failed to trim response, encountered error: {e}')
         return response
-    
+
 
 #############################----------------Home Assistant Stuff!----------------###############################
 
-def get_core_prompt_for_butler_tools_config(user_query:str, all_services_with_descriptions:dict) -> str:
+
+def get_core_prompt_for_butler_tools_config(
+    user_query: str, all_services_with_descriptions: dict
+) -> str:
     return f"""You are a home automation assistant tasked with assisting the user in performing real-world actions, such as turning on/off lights or other appliances such as TVs, setting alarms, controlling thermostats, etc.
 
     Do keep in mind that the user may use common slang terms when referring to appliances, such as "idiot box" for a TV or "jbl" or "flip" for bluetooth speakers, etc.
@@ -519,7 +602,7 @@ def get_core_prompt_for_butler_tools_config(user_query:str, all_services_with_de
     """
 
 
-def get_butler_tool_call_prompt(user_query:str) -> str:
+def get_butler_tool_call_prompt(user_query: str) -> str:
 
     system_prompt = """You are a home automation assistant tasked with assisting the user in performing real-world actions, such as turning on/off lights or other appliances such as TVs, setting alarms, controlling thermostats, etc.
 
@@ -535,14 +618,14 @@ def get_butler_tool_call_prompt(user_query:str) -> str:
     """
 
     messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_query}
+        {'role': 'system', 'content': system_prompt},
+        {'role': 'user', 'content': user_query},
     ]
 
     return messages
 
 
-def request_action_analysis_prompt(user_query:str, action_result:dict) -> str:
+def request_action_analysis_prompt(user_query: str, action_result: dict) -> str:
     return f"""A service execution action was attempted in accordance with a user request. Below are both, the user request and the outcome of the attempted service execution action:
 
     ### User Request:
@@ -566,5 +649,6 @@ def request_action_analysis_prompt(user_query:str, action_result:dict) -> str:
     - If the action was not successful, provide a reason for why not.
     - If the action was successful, provide a brief summary of the action performed.
     """
+
 
 #############################----------------------------------------------#################################
